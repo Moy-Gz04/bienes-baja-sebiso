@@ -337,3 +337,8 @@
 /* Aviso "Por actualizar" dentro del botón verde */
 .rg-card .rg-pie > .rg-pdf.pendiente{ position:relative; overflow:visible; }
 .rg-pend-chip{ position:absolute; top:-9px; right:6px; display:inline-flex; align-items:center; gap:3px; height:17px; padding:0 7px; border-radius:99px; background:#FFF4DC; border:1px solid #E8C77A; color:#8A5A00; font:700 9.5px 'Montserrat',sans-serif; line-height:1; }
+/* Bienes capturados en Inventario · Mudanza: tarjetitas café */
+.rg-bienes li.mud, .rg-card .rg-bienes li.mud, .rg-card .rg-bienes li.mud:hover{ background:#EBD9C6; color:#5C3A1E; border-color:#C9A27E; text-shadow:none; cursor:default; }
+.rg-bienes li.mud small, .rg-card .rg-bienes li.mud small{ color:#7A5232; }
+.rg-bienes li.mud .bi{ font-size:10px; }
+.rg-total-mud{ display:flex; width:max-content; align-items:center; gap:3px; margin:4px auto 0; padding:1px 7px; border-radius:999px; background:#EBD9C6; color:#5C3A1E; font-size:10.5px; font-style:normal; font-weight:800; text-shadow:none; }

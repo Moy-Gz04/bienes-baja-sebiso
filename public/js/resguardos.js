@@ -15,19 +15,20 @@ function filtrados() {
 }
 
 function tarjeta(p) {
-  const abierta = estado.abiertos.has(p.id), n = p.bienes.length, npc = (p.computadoras || []).length, total = n + npc;
+  const abierta = estado.abiertos.has(p.id), n = p.bienes.length, npc = (p.computadoras || []).length + (p.mudanza || []).length, total = n + npc;
   const avatar = p.foto ? `<img src="${esc(p.foto)}" alt="Foto de ${esc(p.nombre)}" loading="lazy">` : `<span class="rg-ini${p.vacante ? " vac" : ""}">${p.vacante ? '<i class="bi bi-person-dash"></i>' : esc(iniciales(p.nombre))}</span>`;
   const detalle = (b) => [b.desc, b.carac].filter(Boolean).join(" — ");
   const chips = p.bienes.map(b => `<li data-inv="${esc(b.inv)}"${b.ok ? ' class="ok"' : ""}${detalle(b) ? ` title="${esc(detalle(b))}"` : ""}>${esc(b.inv)}${b.desc ? `<small>${esc(b.desc)}</small>` : ""}</li>`).join("");
   const pcs = (p.computadoras || []).map(c => `<li class="pc" title="${esc([c.desc, c.marca, c.modelo, c.serie && "Serie " + c.serie].filter(x => x && x !== "-").join(" · "))}"><i class="bi bi-pc-display"></i> ${esc(c.inv)}<small>${esc(c.desc || "COMPUTADORA")}</small></li>`).join("");
-  const todos = (chips + pcs).split("</li>").filter(Boolean).map(x => x + "</li>"), vis = abierta ? todos : todos.slice(0, VISIBLES);
+  const mud = (p.mudanza || []).map(m => `<li class="mud" title="${esc(["Inventario · Mudanza", m.desc, m.serie && m.serie !== "S/S" && "Serie " + m.serie].filter(Boolean).join(" · "))}"><i class="bi bi-truck"></i> ${esc(m.inv)}<small>${esc(m.desc || "")}</small></li>`).join("");
+  const todos = (chips + pcs + mud).split("</li>").filter(Boolean).map(x => x + "</li>"), vis = abierta ? todos : todos.slice(0, VISIBLES);
   const mas = total > VISIBLES ? `<button type="button" class="rg-mas" data-id="${p.id}" aria-expanded="${abierta}"><i class="bi bi-arrows-${abierta ? "collapse" : "expand"}"></i> ${abierta ? "Ver menos" : `Ver todos (${total})`}</button>` : "";
   return `<article class="rg-card${p.vacante ? " vacante" : ""}${abierta ? " abierta" : ""}" data-persona="${p.id}">
     <div class="rg-foto">${avatar}</div>
     <div class="rg-datos"><h3>${esc(p.nombre)}</h3>
       <p class="rg-cargo">${esc(p.cargo || (p.vacante ? "Plaza vacante" : "Sin cargo registrado"))}</p>
       ${p.jefe ? `<p class="rg-jefe"><i class="bi bi-diagram-2"></i> ${esc(p.jefe)}</p>` : ""}</div>
-    <div class="rg-total"><b>${n}</b><span>${n === 1 ? "bien" : "bienes"}</span>${p.computadoras?.length ? `<em class="rg-total-pc"><i class="bi bi-pc-display"></i> ${p.computadoras.length}</em>` : ""}</div>
+    <div class="rg-total"><b>${n}</b><span>${n === 1 ? "bien" : "bienes"}</span>${p.computadoras?.length ? `<em class="rg-total-pc"><i class="bi bi-pc-display"></i> ${p.computadoras.length}</em>` : ""}${p.mudanza?.length ? `<em class="rg-total-mud" title="Capturados en Inventario · Mudanza"><i class="bi bi-truck"></i> ${p.mudanza.length}</em>` : ""}</div>
     <ul class="rg-bienes">${vis.join("")}</ul>
     <div class="rg-pie">${mas}${p.vacante && !n ? `<button type="button" class="tv-btn rg-borrar" data-borrar="${p.id}" title="Eliminar vacante" aria-label="Eliminar ${esc(p.nombre)}"><i class="bi bi-trash3"></i></button>` : ""}<button type="button" class="tv-btn rg-admin" data-admin="${p.id}"><i class="bi bi-pencil-square"></i> ${p.vacante ? "Editar / registrar" : "Editar / mover / foto"}</button>${p.resguardo ? `<a class="tv-btn rg-pdf${p.por_actualizar ? " pendiente" : ""}" href="${esc(p.resguardo)}" target="_blank" rel="noopener"${p.por_actualizar ? ' title="PDF por actualizar: se movieron bienes o se registró a la persona después de generarlo"' : ""}><i class="bi bi-file-earmark-pdf"></i> Ver resguardo${p.por_actualizar ? '<span class="rg-pend-chip"><i class="bi bi-arrow-repeat"></i> Por actualizar</span>' : ""}</a>` : ""}${p.resguardo_pc ? `<a class="tv-btn rg-pdf rg-pdf-pc" href="${esc(p.resguardo_pc)}" target="_blank" rel="noopener"><i class="bi bi-pc-display"></i> Resguardo cómputo</a>` : ""}</div></article>`;
 }
@@ -186,7 +187,7 @@ $("rgLista").addEventListener("click", (e) => {
 // ── Ventana de la persona: mover un No. de inventario a otra persona, cambiar la foto y registrar a alguien en una vacante
 const dlg = { id: 0, editar: false, borrar: false, mover: null, area: "", msg: "", ok: true, ocupado: false };
 const porId = (id) => PERSONAS.find(p => p.id === id);
-function indexar(p) { p.indice = norm([p.nombre, p.cargo, p.jefe, p.seccion, p.area, ...p.bienes.flatMap(b => [b.inv, b.desc, b.tipo, b.serie]), ...(p.computadoras || []).flatMap(c => [c.inv, c.serie, "computadora"])].join(" ")); }
+function indexar(p) { p.indice = norm([p.nombre, p.cargo, p.jefe, p.seccion, p.area, ...p.bienes.flatMap(b => [b.inv, b.desc, b.tipo, b.serie]), ...(p.computadoras || []).flatMap(c => [c.inv, c.serie, "computadora"]), ...(p.mudanza || []).flatMap(m => [m.inv, m.desc, m.serie, "mudanza"])].join(" ")); }
 function reducir(archivo) {
   return new Promise((ok, mal) => {
     const url = URL.createObjectURL(archivo), img = new Image();
