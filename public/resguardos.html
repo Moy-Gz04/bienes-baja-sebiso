@@ -29,6 +29,7 @@ if(localStorage.getItem('rol') === 'mudanza'){ window.location.href = 'mudanza.h
     <select id="rgFoto" aria-label="Filtrar por foto"><option value="">Con y sin foto</option><option value="si">Con foto</option><option value="no">Sin foto</option></select>
     <select id="rgEstado" aria-label="Filtrar por confirmación"><option value="">Confirmados y por confirmar</option><option value="falta">Solo los que faltan por confirmar</option><option value="ok">Solo confirmados</option></select>
     <select id="rgTipo"aria-label="Filtrar por ocupación"><option value="">Personas y vacantes</option><option value="p">Solo personas</option><option value="v">Solo vacantes</option></select>
+    <button type="button" class="tv-btn tv-btn-principal" id="rgNuevoBtn"><i class="bi bi-plus-lg"></i> Agregar bien</button>
   </div>
 
   <div class="b-resumen rg-resumen" id="rgResumen" aria-live="polite"></div>
@@ -43,6 +44,22 @@ if(localStorage.getItem('rol') === 'mudanza'){ window.location.href = 'mudanza.h
   <button type="button" class="b-x" data-cerrar aria-label="Cerrar"><i class="bi bi-x-lg"></i></button>
   <div id="rgDlgCuerpo"></div>
   <input type="file" id="rgFotoArchivo" accept="image/*" hidden>
+</dialog>
+<dialog class="tv-dialogo rg-dlg" id="rgNuevoDlg" aria-labelledby="rgNuevoTit">
+  <button type="button" class="b-x" data-cerrar aria-label="Cerrar"><i class="bi bi-x-lg"></i></button>
+  <form id="rgNuevoForm" class="rg-form" autocomplete="off">
+    <h3 id="rgNuevoTit"><i class="bi bi-box-seam"></i> Agregar bien a un resguardo</h3>
+    <label>Área<select id="rgNvArea" required></select></label>
+    <label>Persona que lo resguarda *<select id="rgNvPersona" name="persona" required></select></label>
+    <label>No. de inventario *<input name="inv" required maxlength="40"></label>
+    <label>Descripción *<input name="desc" required maxlength="200"></label>
+    <label>Marca<input name="marca" maxlength="80"></label>
+    <label>Modelo<input name="modelo" maxlength="80"></label>
+    <label>Serie<input name="serie" maxlength="80"></label>
+    <label>Observaciones<input name="obs" maxlength="200"></label>
+    <p class="rg-nv-msg" id="rgNvMsg" role="alert"></p>
+    <div class="tv-dialogo-acc"><button type="submit" class="tv-btn tv-btn-principal" id="rgNvOk"><i class="bi bi-check-lg"></i> Agregar bien</button></div>
+  </form>
 </dialog>
 </section>
 </div>

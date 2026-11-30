@@ -513,6 +513,25 @@ app.post("/api/resguardos/:id/editar", sesion, async (req, res) => {
 });
 
 // Agregar una vacante a un área (el id lo propone el navegador para que funcione sin internet; la cola es idempotente)
+// Agregar un bien nuevo al resguardo de una persona (persona obligatoria)
+app.post("/api/resguardos/bien", sesion, async (req, res) => {
+  if (!accesoResguardos(req, res)) return;
+  try {
+    const t = (k, max) => String(req.body?.[k] ?? "").trim().replace(/\s+/g, " ").slice(0, max);
+    const persona = Number(req.body?.persona) || 0, inv = t("inv", 40), desc = t("desc", 200), marca = t("marca", 80), modelo = t("modelo", 80), serie = t("serie", 80), obs = t("obs", 200);
+    if (!persona) return res.status(400).json({ ok: false, mensaje: "Elige a la persona que tendrá el bien en resguardo." });
+    if (!inv || !desc) return res.status(400).json({ ok: false, mensaje: "Faltan el No. de inventario y la descripción." });
+    const [p] = await sql`SELECT nombre FROM resguardo_personas WHERE id = ${persona}`;
+    if (!p) return res.status(404).json({ ok: false, mensaje: "La persona ya no existe. Recarga la página." });
+    const [ya] = await sql`SELECT r.nombre FROM resguardo_bienes b JOIN resguardo_personas r ON r.id = b.persona_id WHERE b.no_inventario = ${inv} LIMIT 1`;
+    if (ya) return res.status(409).json({ ok: false, mensaje: `El ${inv} ya está en el resguardo de ${ya.nombre}. Usa «Mover» para cambiarlo.` });
+    await sql`INSERT INTO resguardo_bienes (persona_id, orden, no_inventario, descripcion, marca, modelo, serie, observaciones)
+      VALUES (${persona}, (SELECT COALESCE(max(orden), -1) + 1 FROM resguardo_bienes WHERE persona_id = ${persona}), ${inv}, ${desc}, ${marca || null}, ${modelo || null}, ${serie || null}, ${obs || null})`;
+    await cambio(persona, "entra", { inv, nuevo: true, a: persona, a_nombre: p.nombre }, req.usuario.usuario);
+    res.json({ ok: true });
+  } catch (e) { fallo(res, e, "No se pudo agregar el bien."); }
+});
+
 app.post("/api/resguardos/vacante", sesion, async (req, res) => {
   if (!accesoResguardos(req, res)) return;
   try {

@@ -374,3 +374,30 @@ cargar();
 (() => { const ajustar = () => { const h = document.querySelector(".hs-encabezado"); document.documentElement.style.setProperty("--rg-tope", (h ? h.getBoundingClientRect().height : 0) + "px"); };
   ajustar(); addEventListener("resize", ajustar); new MutationObserver(ajustar).observe(document.body, { childList: true });
   const h = () => document.querySelector(".hs-encabezado"); const ro = new ResizeObserver(ajustar); const t = setInterval(() => { if (h()) { ro.observe(h()); ajustar(); clearInterval(t); } }, 200); })();
+
+// ── Agregar un bien nuevo: la persona es obligatoria
+const nvDlg = $("rgNuevoDlg"), nvForm = $("rgNuevoForm");
+const nvPersonas = () => { $("rgNvPersona").innerHTML = opcionesPersonas($("rgNvArea").value); };
+$("rgNuevoBtn").addEventListener("click", () => {
+  const areas = areasOrden(); if (!areas.length) return;
+  $("rgNvArea").innerHTML = areas.map(a => `<option${a === (estado.area || areas[0]) ? " selected" : ""}>${esc(a)}</option>`).join("");
+  nvForm.reset(); $("rgNvArea").value = estado.area || areas[0]; nvPersonas(); $("rgNvMsg").textContent = ""; nvDlg.showModal();
+});
+$("rgNvArea").addEventListener("change", nvPersonas);
+nvDlg.addEventListener("click", (e) => { if (e.target === nvDlg || e.target.closest("[data-cerrar]")) nvDlg.close(); });
+nvForm.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const f = Object.fromEntries(new FormData(nvForm)); for (const k in f) f[k] = String(f[k]).trim().replace(/\s+/g, " ");
+  const p = porId(Number(f.persona));
+  if (!p) return $("rgNvMsg").textContent = "Elige a la persona que tendrá el bien en resguardo.";
+  if (!f.inv || !f.desc) return $("rgNvMsg").textContent = "Faltan el No. de inventario y la descripción.";
+  const dueño = PERSONAS.find(q => q.bienes.some(b => b.inv === f.inv));
+  if (dueño) return $("rgNvMsg").textContent = `El ${f.inv} ya está en el resguardo de ${dueño.nombre}. Usa «Mover» para cambiarlo.`;
+  $("rgNvOk").disabled = true;
+  const ok = await cambiar({ tipo: "bien", ruta: "/api/resguardos/bien", cuerpo: { persona: p.id, ...f }, persona: p.id, texto: `Agregar ${f.inv} a ${p.nombre}` }, () => {
+    p.bienes.push({ inv: f.inv, ok: false, desc: f.desc, marca: f.marca, modelo: f.modelo, serie: f.serie, obs: f.obs }); p.por_actualizar = true; indexar(p); pintarAreas(); pintar();
+  });
+  $("rgNvOk").disabled = false;
+  if (!ok) return $("rgNvMsg").textContent = "No se pudo guardar en este equipo. Intenta de nuevo.";
+  nvDlg.close(); if (sinRed()) alert(`Se agregó ${f.inv} a ${p.nombre}.${sufijoRed()}`);
+});
