@@ -30,7 +30,7 @@ app.disable("x-powered-by");
 app.set("trust proxy", 1);
 // las fotos capturadas desde el celular llegan en un cuerpo grande; lo demás, pequeño
 const jsonChico = express.json({ limit: "100kb" }), jsonFotos = express.json({ limit: "15mb" });
-app.use((req, res, next) => (/^\/api\/(bienes\/[^/]+\/fotos|mudanza|resguardos\/\d+\/foto|nuevo)$/.test(req.path) ? jsonFotos : jsonChico)(req, res, next));
+app.use((req, res, next) => (/^\/api\/(bienes\/[^/]+\/fotos|mudanza|resguardos\/\d+\/foto|resguardos\/bien|nuevo)$/.test(req.path) ? jsonFotos : jsonChico)(req, res, next));
 app.use((req, res, next) => { res.set("Cache-Control", "no-store"); next(); });
 
 // Fotos tomadas en el sistema para los bienes que no tenían (3 por bien): el archivo vive en Drive, aquí solo su id
@@ -438,6 +438,7 @@ app.use("/api/resguardos", async (req, res, next) => {
   } catch (e) { next(); }
 });
 const { emparejar: emparejarMudanza } = require("./mudanza-personas");
+sql`ALTER TABLE resguardo_bienes ADD COLUMN IF NOT EXISTS nuevo BOOLEAN NOT NULL DEFAULT FALSE, ADD COLUMN IF NOT EXISTS foto_ids TEXT[]`.catch(e => console.error("resguardo_bienes nuevo:", e.message));
 const accesoResguardos = (req, res) => {
   if (req.soloCaptura || req.soloComprobar) { res.status(403).json({ ok: false, mensaje: "Tu usuario no tiene acceso a este apartado." }); return false; }
   return true;
@@ -450,8 +451,9 @@ app.get("/api/resguardos", sesion, async (req, res) => {
     const personas = await sql`SELECT p.id, p.orden, p.area, p.area_orden, p.seccion, p.nombre, p.vacante, p.cargo, p.jefe, p.foto_v, (p.foto_drive_id IS NOT NULL) AS tiene_foto, (d.pdf_drive_id IS NOT NULL) AS tiene_pdf, EXISTS (SELECT 1 FROM resguardo_compu_pdfs k WHERE k.persona_id = p.id) AS tiene_pdf_pc,
       EXISTS (SELECT 1 FROM resguardo_cambios c WHERE c.persona_id = p.id AND c.tipo NOT IN ('foto', 'alta_vacante') AND c.cuando > COALESCE(d.cuando, 'epoch')) AS por_actualizar
       FROM resguardo_personas p LEFT JOIN resguardo_pdfs d ON d.persona_id = p.id ORDER BY p.orden`;
-    const bienes = await sql`SELECT b.persona_id, b.no_inventario, b.tipo, b.modelo, b.descripcion, b.serie, b.observaciones, b.marca, b.caracteristicas, (c.no_inventario IS NOT NULL) AS correcto
+    const bienes = await sql`SELECT b.persona_id, b.no_inventario, b.tipo, b.modelo, b.descripcion, b.serie, b.observaciones, b.marca, b.caracteristicas, b.nuevo, COALESCE(cardinality(b.foto_ids), 0) AS nfotos, (c.no_inventario IS NOT NULL) AS correcto
       FROM resguardo_bienes b LEFT JOIN resguardo_correctos c ON c.no_inventario = b.no_inventario ORDER BY b.persona_id, b.orden`;
+    const tf = jwt.sign({ proposito: "fotos" }, SECRETO, { expiresIn: "8h" }), tr = jwt.sign({ proposito: "resguardo" }, SECRETO, { expiresIn: "8h" });
     const pcs = await sql`SELECT persona_id, no_inventario, descripcion, marca, modelo, serie FROM resguardo_computadoras ORDER BY persona_id, no_inventario`;
     const muds = await sql`SELECT id, no_inventario, descripcion, serie, persona FROM mudanza_inventario ORDER BY id`.catch(() => []);
     const quienMud = emparejarMudanza(personas), porMud = new Map();
@@ -459,8 +461,7 @@ app.get("/api/resguardos", sesion, async (req, res) => {
     const porPc = new Map();
     for (const c of pcs) { if (!porPc.has(c.persona_id)) porPc.set(c.persona_id, []); porPc.get(c.persona_id).push({ inv: c.no_inventario, desc: c.descripcion, marca: c.marca, modelo: c.modelo, serie: c.serie }); }
     const por = new Map();
-    for (const b of bienes) { if (!por.has(b.persona_id)) por.set(b.persona_id, []); por.get(b.persona_id).push({ inv: b.no_inventario, ok: b.correcto, tipo: b.tipo, modelo: b.modelo, desc: b.descripcion, serie: b.serie, obs: b.observaciones, marca: b.marca, carac: b.caracteristicas }); }
-    const tf = jwt.sign({ proposito: "fotos" }, SECRETO, { expiresIn: "8h" }), tr = jwt.sign({ proposito: "resguardo" }, SECRETO, { expiresIn: "8h" });
+    for (const b of bienes) { if (!por.has(b.persona_id)) por.set(b.persona_id, []); por.get(b.persona_id).push({ inv: b.no_inventario, ok: b.correcto, tipo: b.tipo, modelo: b.modelo, desc: b.descripcion, serie: b.serie, obs: b.observaciones, marca: b.marca, carac: b.caracteristicas, ...(b.nuevo ? { nuevo: true, fotos: Array.from({ length: b.nfotos }, (_, i) => `api/resguardos/bien-foto/${encodeURIComponent(b.no_inventario)}/${i}?t=${tf}`) } : {}) }); }
     res.json({ ok: true, personas: personas.map(({ tiene_foto, tiene_pdf, tiene_pdf_pc, foto_v, ...p }) => ({ ...p, resguardo: tiene_pdf ? `api/resguardos/${p.id}/pdf?t=${tr}` : null, resguardo_pc: tiene_pdf_pc ? `api/resguardos/${p.id}/pdf-computo?t=${tr}` : null, computadoras: porPc.get(p.id) || [], mudanza: porMud.get(p.id) || [], foto: tiene_foto ? `api/resguardos/${p.id}/foto?t=${tf}&v=${foto_v}` : null, bienes: por.get(p.id) || [] })) });
   } catch (e) { fallo(res, e, "No se pudieron cargar los resguardos."); }
 });
@@ -525,11 +526,27 @@ app.post("/api/resguardos/bien", sesion, async (req, res) => {
     if (!p) return res.status(404).json({ ok: false, mensaje: "La persona ya no existe. Recarga la página." });
     const [ya] = await sql`SELECT r.nombre FROM resguardo_bienes b JOIN resguardo_personas r ON r.id = b.persona_id WHERE b.no_inventario = ${inv} LIMIT 1`;
     if (ya) return res.status(409).json({ ok: false, mensaje: `El ${inv} ya está en el resguardo de ${ya.nombre}. Usa «Mover» para cambiarlo.` });
-    await sql`INSERT INTO resguardo_bienes (persona_id, orden, no_inventario, descripcion, marca, modelo, serie, observaciones)
-      VALUES (${persona}, (SELECT COALESCE(max(orden), -1) + 1 FROM resguardo_bienes WHERE persona_id = ${persona}), ${inv}, ${desc}, ${marca || null}, ${modelo || null}, ${serie || null}, ${obs || null})`;
+    const bufs = [];
+    for (const f of (Array.isArray(req.body?.fotos) ? req.body.fotos : []).slice(0, 3)) {
+      const m = /^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/.exec(String(f || "")), b = m ? Buffer.from(m[1], "base64") : null;
+      if (!b || b.length > 4 * 1024 * 1024 || b[0] !== 0xff || b[1] !== 0xd8) return res.status(400).json({ ok: false, mensaje: "Una de las fotos no es válida. Vuelve a tomarla." });
+      bufs.push(b);
+    }
+    const ids = bufs.length ? await subirFotosDrive(bufs) : [];
+    await sql`INSERT INTO resguardo_bienes (persona_id, orden, no_inventario, descripcion, marca, modelo, serie, observaciones, nuevo, foto_ids)
+      VALUES (${persona}, (SELECT COALESCE(max(orden), -1) + 1 FROM resguardo_bienes WHERE persona_id = ${persona}), ${inv}, ${desc}, ${marca || null}, ${modelo || null}, ${serie || null}, ${obs || null}, TRUE, ${ids})`;
     await cambio(persona, "entra", { inv, nuevo: true, a: persona, a_nombre: p.nombre }, req.usuario.usuario);
     res.json({ ok: true });
   } catch (e) { fallo(res, e, "No se pudo agregar el bien."); }
+});
+
+app.get("/api/resguardos/bien-foto/:inv/:i", async (req, res) => {
+  try { if (jwt.verify(String(req.query.t || ""), SECRETO).proposito !== "fotos") throw 0; } catch (e) { return res.status(401).end(); }
+  try {
+    const [b] = await sql`SELECT foto_ids[${(Number(req.params.i) || 0) + 1}] AS id FROM resguardo_bienes WHERE no_inventario = ${req.params.inv} AND nuevo LIMIT 1`;
+    if (!b?.id) return res.status(404).end();
+    res.set("Cache-Control", "private, max-age=86400").redirect(302, urlDrive(b.id));
+  } catch (e) { fallo(res, e, "No se pudo cargar la foto."); }
 });
 
 app.post("/api/resguardos/vacante", sesion, async (req, res) => {

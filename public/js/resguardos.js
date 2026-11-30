@@ -7,21 +7,24 @@ const iniciales = (n) => n.split(/\s+/).filter(w => /^\p{L}/u.test(w) && w.lengt
 const confirmada = (p) => p.bienes.length > 0 && p.bienes.every(b => b.ok);
 const conteo = (ps) => { const c = ps.filter(p => p.bienes.length), ok = c.filter(confirmada).length; return { ok, falta: c.length - ok, bOk: c.reduce((a, p) => a + p.bienes.filter(b => b.ok).length, 0), bFalta: c.reduce((a, p) => a + p.bienes.filter(b => !b.ok).length, 0) }; };
 const textoConteo = (k) => `<b class="rg-c-ok"><i class="bi bi-check-circle-fill"></i> ${k.ok} confirmados</b> · <b class="rg-c-falta"><i class="bi bi-hourglass-split"></i> ${k.falta} por confirmar</b> <small>(bienes: ${k.bOk} correctos · ${k.bFalta} por confirmar)</small>`;
+const nCafe = (p) => (p.mudanza || []).length + p.bienes.filter(b => b.nuevo).length;
+const nPc = (p) => (p.computadoras || []).length;
 const VISIBLES = 6;   // bienes que se ven sin abrir la tarjeta
 
 function filtrados() {
-  const q = norm($("rgBuscar").value).split(/\s+/).filter(Boolean), foto = $("rgFoto").value, tipo = $("rgTipo").value, conf = $("rgEstado").value;
-  return PERSONAS.filter(p => (!estado.area || p.area === estado.area) && (!conf || (conf === "ok" ? confirmada(p) : p.bienes.length > 0 && !confirmada(p))) && (!foto || (foto === "si") === !!p.foto) && (!tipo || (tipo === "v") === p.vacante) && q.every(t => p.indice.includes(t)));
+  const q = norm($("rgBuscar").value).split(/\s+/).filter(Boolean), foto = $("rgFoto").value, tipo = $("rgTipo").value, conf = $("rgEstado").value, bien = $("rgBien").value;
+  return PERSONAS.filter(p => (!bien || (bien === "pc" ? nPc(p) : nCafe(p))) && (!estado.area || p.area === estado.area) && (!conf || (conf === "ok" ? confirmada(p) : p.bienes.length > 0 && !confirmada(p))) && (!foto || (foto === "si") === !!p.foto) && (!tipo || (tipo === "v") === p.vacante) && q.every(t => p.indice.includes(t)));
 }
 
 function tarjeta(p) {
-  const abierta = estado.abiertos.has(p.id), n = p.bienes.length, npc = (p.computadoras || []).length + (p.mudanza || []).length, total = n + npc;
+  const abierta = estado.abiertos.has(p.id), n = p.bienes.length, npc = (p.computadoras || []).length + (p.mudanza || []).length, fl = $("rgBien").value, total = fl === "pc" ? nPc(p) : fl === "mud" ? nCafe(p) : n + npc;
   const avatar = p.foto ? `<img src="${esc(p.foto)}" alt="Foto de ${esc(p.nombre)}" loading="lazy">` : `<span class="rg-ini${p.vacante ? " vac" : ""}">${p.vacante ? '<i class="bi bi-person-dash"></i>' : esc(iniciales(p.nombre))}</span>`;
   const detalle = (b) => [b.desc, b.carac].filter(Boolean).join(" — ");
-  const chips = p.bienes.map(b => `<li data-inv="${esc(b.inv)}"${b.ok ? ' class="ok"' : ""}${detalle(b) ? ` title="${esc(detalle(b))}"` : ""}>${esc(b.inv)}${b.desc ? `<small>${esc(b.desc)}</small>` : ""}</li>`).join("");
-  const pcs = (p.computadoras || []).map(c => `<li class="pc" title="${esc([c.desc, c.marca, c.modelo, c.serie && "Serie " + c.serie].filter(x => x && x !== "-").join(" · "))}"><i class="bi bi-pc-display"></i> ${esc(c.inv)}<small>${esc(c.desc || "COMPUTADORA")}</small></li>`).join("");
-  const mud = (p.mudanza || []).map(m => `<li class="mud" title="${esc(["Inventario · Mudanza", m.desc, m.serie && m.serie !== "S/S" && "Serie " + m.serie].filter(Boolean).join(" · "))}"><i class="bi bi-truck"></i> ${esc(m.inv)}<small>${esc(m.desc || "")}</small></li>`).join("");
-  const todos = (chips + pcs + mud).split("</li>").filter(Boolean).map(x => x + "</li>"), vis = abierta ? todos : todos.slice(0, VISIBLES);
+  const filtro = $("rgBien").value;
+  const chips = p.bienes.filter(b => !filtro || (filtro === "mud" && b.nuevo)).map(b => `<li data-inv="${esc(b.inv)}"${b.nuevo ? ' class="mud"' : b.ok ? ' class="ok"' : ""}${detalle(b) ? ` title="${esc(detalle(b))}"` : ""}>${b.nuevo ? '<i class="bi bi-stars"></i> ' : ""}${esc(b.inv)}${b.fotos?.length ? ` <a class="rg-chip-foto" href="${esc(b.fotos[0])}" target="_blank" rel="noopener" title="Ver foto" aria-label="Ver foto de ${esc(b.inv)}"><i class="bi bi-camera-fill"></i></a>` : ""}${b.desc ? `<small>${esc(b.desc)}</small>` : ""}</li>`).join("");
+  const pcs = filtro === "mud" ? "" : (p.computadoras || []).map(c => `<li class="pc" title="${esc([c.desc, c.marca, c.modelo, c.serie && "Serie " + c.serie].filter(x => x && x !== "-").join(" · "))}"><i class="bi bi-pc-display"></i> ${esc(c.inv)}<small>${esc(c.desc || "COMPUTADORA")}</small></li>`).join("");
+  const mud = filtro === "pc" ? "" : (p.mudanza || []).map(m => `<li class="mud" title="${esc(["Inventario · Mudanza", m.desc, m.serie && m.serie !== "S/S" && "Serie " + m.serie].filter(Boolean).join(" · "))}"><i class="bi bi-truck"></i> ${esc(m.inv)}<small>${esc(m.desc || "")}</small></li>`).join("");
+  const todos = ((filtro === "pc" ? "" : chips) + pcs + mud).split("</li>").filter(Boolean).map(x => x + "</li>"), vis = abierta ? todos : todos.slice(0, VISIBLES);
   const mas = total > VISIBLES ? `<button type="button" class="rg-mas" data-id="${p.id}" aria-expanded="${abierta}"><i class="bi bi-arrows-${abierta ? "collapse" : "expand"}"></i> ${abierta ? "Ver menos" : `Ver todos (${total})`}</button>` : "";
   return `<article class="rg-card${p.vacante ? " vacante" : ""}${abierta ? " abierta" : ""}" data-persona="${p.id}">
     <div class="rg-foto">${avatar}</div>
@@ -38,7 +41,7 @@ function pintar() {
   for (const p of lista) { if (!porArea.has(p.area)) porArea.set(p.area, new Map()); const s = porArea.get(p.area); if (!s.has(p.seccion)) s.set(p.seccion, []); s.get(p.seccion).push(p); }
   const bienes = lista.reduce((a, p) => a + p.bienes.length, 0);
   const kt = conteo(lista);
-  $("rgResumen").innerHTML = `<div><b>${lista.length}</b>personas</div><div><b>${bienes.toLocaleString("es-MX")}</b>bienes</div><div><b>${porArea.size}</b>${porArea.size === 1 ? "área" : "áreas"}</div><div class="rg-c-ok"><b>${kt.ok}</b>confirmados</div><div class="rg-c-falta"><b>${kt.falta}</b>por confirmar</div>`;
+  $("rgResumen").innerHTML = `<div><b>${lista.length}</b>personas</div><div><b>${bienes.toLocaleString("es-MX")}</b>bienes</div><div><b>${porArea.size}</b>${porArea.size === 1 ? "área" : "áreas"}</div><div class="rg-c-ok"><b>${kt.ok}</b>confirmados</div><div class="rg-c-falta"><b>${kt.falta}</b>por confirmar</div><button type="button" class="rg-k-pc${$("rgBien").value === "pc" ? " on" : ""}" data-bien="pc" aria-pressed="${$("rgBien").value === "pc"}"><b>${lista.reduce((a, p) => a + nPc(p), 0)}</b>cómputo</button><button type="button" class="rg-k-mud${$("rgBien").value === "mud" ? " on" : ""}" data-bien="mud" aria-pressed="${$("rgBien").value === "mud"}"><b>${lista.reduce((a, p) => a + nCafe(p), 0)}</b>bienes nuevos</button>`;
   $("rgLista").innerHTML = lista.length ? [...porArea].map(([area, secs]) => {
     const total = [...secs.values()].flat();
     // Cada sección: primero su personal y al final sus vacantes; "Agregar vacante" va al cierre del área
@@ -182,7 +185,7 @@ $("rgLista").addEventListener("click", (e) => {
   const chip = e.target.closest("[data-inv]");
   abrirPersona(Number(card.dataset.persona), chip ? chip.dataset.inv : null);
 });
-["rgBuscar", "rgFoto", "rgTipo", "rgEstado"].forEach(id => $(id).addEventListener("input", (e) => { if (e.target.tagName === "SELECT") e.target.classList.toggle("activo", !!e.target.value); pintar(); }));
+["rgBuscar", "rgFoto", "rgTipo", "rgEstado", "rgBien"].forEach(id => $(id).addEventListener("input", (e) => { if (e.target.tagName === "SELECT") e.target.classList.toggle("activo", !!e.target.value); pintar(); }));
 
 // ── Ventana de la persona: mover un No. de inventario a otra persona, cambiar la foto y registrar a alguien en una vacante
 const dlg = { id: 0, editar: false, borrar: false, mover: null, area: "", msg: "", ok: true, ocupado: false };
@@ -375,29 +378,45 @@ cargar();
   ajustar(); addEventListener("resize", ajustar); new MutationObserver(ajustar).observe(document.body, { childList: true });
   const h = () => document.querySelector(".hs-encabezado"); const ro = new ResizeObserver(ajustar); const t = setInterval(() => { if (h()) { ro.observe(h()); ajustar(); clearInterval(t); } }, 200); })();
 
-// ── Agregar un bien nuevo: la persona es obligatoria
-const nvDlg = $("rgNuevoDlg"), nvForm = $("rgNuevoForm");
+// ── Agregar un bien nuevo: la persona es obligatoria; fotos opcionales (hasta 3)
+$("rgResumen").addEventListener("click", (e) => { const b = e.target.closest("[data-bien]"); if (!b) return; const sel = $("rgBien"); sel.value = sel.value === b.dataset.bien ? "" : b.dataset.bien; sel.classList.toggle("activo", !!sel.value); pintar(); });
+const nvDlg = $("rgNuevoDlg"), nvForm = $("rgNuevoForm"), nv = { fotos: [] };
 const nvPersonas = () => { $("rgNvPersona").innerHTML = opcionesPersonas($("rgNvArea").value); };
+const nvPintarFotos = () => {
+  $("rgNvFotos").innerHTML = nv.fotos.map((f, i) => `<figure><img src="${f}" alt="Foto ${i + 1}"><button type="button" class="rg-nv-quitar" data-quitar="${i}" aria-label="Quitar foto ${i + 1}"><i class="bi bi-x-lg"></i></button></figure>`).join("")
+    + (nv.fotos.length < 3 ? `<button type="button" class="rg-nv-agregar" id="rgNvTomar"><i class="bi bi-camera"></i><span>${nv.fotos.length ? "Otra foto" : "Tomar o subir foto"}</span></button>` : "");
+};
 $("rgNuevoBtn").addEventListener("click", () => {
   const areas = areasOrden(); if (!areas.length) return;
-  $("rgNvArea").innerHTML = areas.map(a => `<option${a === (estado.area || areas[0]) ? " selected" : ""}>${esc(a)}</option>`).join("");
-  nvForm.reset(); $("rgNvArea").value = estado.area || areas[0]; nvPersonas(); $("rgNvMsg").textContent = ""; nvDlg.showModal();
+  nvForm.reset(); nv.fotos = []; nvPintarFotos();
+  $("rgNvArea").innerHTML = areas.map(a => `<option>${esc(a)}</option>`).join(""); $("rgNvArea").value = estado.area || areas[0];
+  nvPersonas(); $("rgNvMsg").textContent = ""; nvDlg.showModal();
 });
 $("rgNvArea").addEventListener("change", nvPersonas);
+$("rgNvFotos").addEventListener("click", (e) => {
+  const q = e.target.closest("[data-quitar]"); if (q) { nv.fotos.splice(Number(q.dataset.quitar), 1); return nvPintarFotos(); }
+  if (e.target.closest("#rgNvTomar")) $("rgNvArchivo").click();
+});
+$("rgNvArchivo").addEventListener("change", async (e) => {
+  const a = e.target.files[0]; e.target.value = ""; if (!a) return;
+  try { nv.fotos.push(await reducir(a)); nvPintarFotos(); } catch (err) { $("rgNvMsg").textContent = "No se pudo leer la foto. Intenta con otra."; }
+});
 nvDlg.addEventListener("click", (e) => { if (e.target === nvDlg || e.target.closest("[data-cerrar]")) nvDlg.close(); });
 nvForm.addEventListener("submit", async (e) => {
   e.preventDefault();
   const f = Object.fromEntries(new FormData(nvForm)); for (const k in f) f[k] = String(f[k]).trim().replace(/\s+/g, " ");
-  const p = porId(Number(f.persona));
-  if (!p) return $("rgNvMsg").textContent = "Elige a la persona que tendrá el bien en resguardo.";
-  if (!f.inv || !f.desc) return $("rgNvMsg").textContent = "Faltan el No. de inventario y la descripción.";
+  const p = porId(Number(f.persona)), msg = (t, campo) => { $("rgNvMsg").textContent = t; if (campo) nvForm.querySelector(campo).focus(); };
+  if (!p) return msg("Elige a la persona que tendrá el bien en resguardo.", "#rgNvPersona");
+  if (!f.inv) return msg("Escribe el No. de inventario.", "[name=inv]");
+  if (!f.desc) return msg("Escribe la descripción del bien.", "[name=desc]");
   const dueño = PERSONAS.find(q => q.bienes.some(b => b.inv === f.inv));
-  if (dueño) return $("rgNvMsg").textContent = `El ${f.inv} ya está en el resguardo de ${dueño.nombre}. Usa «Mover» para cambiarlo.`;
+  if (dueño) return msg(`El ${f.inv} ya está en el resguardo de ${dueño.nombre}. Usa «Mover» para cambiarlo.`, "[name=inv]");
   $("rgNvOk").disabled = true;
-  const ok = await cambiar({ tipo: "bien", ruta: "/api/resguardos/bien", cuerpo: { persona: p.id, ...f }, persona: p.id, texto: `Agregar ${f.inv} a ${p.nombre}` }, () => {
-    p.bienes.push({ inv: f.inv, ok: false, desc: f.desc, marca: f.marca, modelo: f.modelo, serie: f.serie, obs: f.obs }); p.por_actualizar = true; indexar(p); pintarAreas(); pintar();
+  const fotos = [...nv.fotos];
+  const ok = await cambiar({ tipo: "bien", ruta: "/api/resguardos/bien", cuerpo: { persona: p.id, ...f, fotos }, persona: p.id, texto: `Agregar ${f.inv} a ${p.nombre}` }, () => {
+    p.bienes.push({ inv: f.inv, ok: false, nuevo: true, fotos: fotos.slice(0, 1), desc: f.desc, marca: f.marca, modelo: f.modelo, serie: f.serie, obs: f.obs }); p.por_actualizar = true; indexar(p); pintarAreas(); pintar();
   });
   $("rgNvOk").disabled = false;
-  if (!ok) return $("rgNvMsg").textContent = "No se pudo guardar en este equipo. Intenta de nuevo.";
+  if (!ok) return msg("No se pudo guardar en este equipo. Intenta de nuevo.");
   nvDlg.close(); if (sinRed()) alert(`Se agregó ${f.inv} a ${p.nombre}.${sufijoRed()}`);
 });
