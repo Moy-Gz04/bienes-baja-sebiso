@@ -376,3 +376,15 @@
 .rg-nv-msg{ margin:-4px 0 0; min-height:1em; color:#A3172B; font-size:12.5px; font-weight:700; }
 .rg-nv-acc{ display:flex; justify-content:flex-end; gap:8px; }
 @media (max-width:560px){ .rg-nv form{ padding:20px 16px; } .rg-nv-g2, .rg-nv-g-inv, .rg-nv-g3{ grid-template-columns:1fr; } .rg-nv-fotos{ grid-template-columns:repeat(2,1fr); } }
+
+/* Teléfonos (inventario_telefonos2.xlsx): amarillo */
+.rg-bienes li.tel, .rg-card .rg-bienes li.tel, .rg-card .rg-bienes li.tel:hover{ background:#FFE45C; color:#5A4300; border-color:#E8C000; text-shadow:none; cursor:default; }
+.rg-bienes li.tel small, .rg-card .rg-bienes li.tel small{ color:#7A5C00; }
+.rg-bienes li.tel .bi{ font-size:10px; }
+.rg-total-tel, .rg-card .rg-total-tel{ display:flex; width:max-content; align-items:center; gap:3px; margin:4px auto 0; padding:1px 7px; border-radius:999px; background:#FFE45C; color:#5A4300; font-size:10.5px; font-style:normal; font-weight:800; text-shadow:none; }
+.rg-d-tit-tel{ color:#7A5C00; }
+.rg-d-tels > li.tel{ border-color:#E8C000; background:#FFF6BF; }
+.rg-d-tels .rg-b-fila{ display:flex; align-items:center; gap:10px; padding:8px 12px; }
+.rg-d-tels .rg-b-fila > .bi{ color:#B38F00; font-size:18px; }
+.rg-d-tels .rg-b-txt b{ color:#5A4300; }
+.rg-resumen .rg-k-tel b{ color:#8A6A00; } .rg-resumen .rg-k-tel.on{ background:#FFE45C; border-color:#E8C000; }

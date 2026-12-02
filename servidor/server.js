@@ -89,7 +89,7 @@ sql`ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS rol TEXT NOT NULL DEFAULT 'com
 
 const fallo = (res, e, mensaje) => { console.error(mensaje, e); res.status(500).json({ ok: false, mensaje }); };
 
-app.get("/api/salud", (req, res) => res.json({ ok: true, roles: ["mudanza-por-unidad", "resguardos", "existencia", "monitor", "entrega"], version: "computadoras-2026-11-19" }));
+app.get("/api/salud", (req, res) => res.json({ ok: true, roles: ["mudanza-por-unidad", "resguardos", "existencia", "monitor", "entrega"], version: "telefonos-2026-12-02" }));
 
 // ── Inicio de sesión (con freno a intentos repetidos por IP)
 const intentos = new Map();
@@ -425,6 +425,8 @@ sql`CREATE TABLE IF NOT EXISTS resguardo_correctos (no_inventario TEXT PRIMARY K
 // Computadoras con resguardo escaneado (se cargan con _resguardos/computadoras/subir.js; el PDF vive en Drive)
 sql`CREATE TABLE IF NOT EXISTS resguardo_computadoras (no_inventario TEXT PRIMARY KEY, persona_id INT NOT NULL, descripcion TEXT, marca TEXT, modelo TEXT, serie TEXT, hojas INT[])`.catch(e => console.error("resguardo_computadoras:", e.message));
 sql`CREATE TABLE IF NOT EXISTS resguardo_compu_pdfs (persona_id INT PRIMARY KEY, nombre TEXT NOT NULL, pdf_drive_id TEXT NOT NULL, cuando TIMESTAMPTZ NOT NULL DEFAULT now())`.catch(e => console.error("resguardo_compu_pdfs:", e.message));
+// Teléfonos por persona (inventario_telefonos2.xlsx; se cargan con _resguardos/telefonos/subir.js)
+sql`CREATE TABLE IF NOT EXISTS resguardo_telefonos (no_inventario TEXT PRIMARY KEY, persona_id INT NOT NULL, descripcion TEXT, marca TEXT, modelo TEXT, serie TEXT, agrupado TEXT)`.catch(e => console.error("resguardo_telefonos:", e.message));
 sql`CREATE TABLE IF NOT EXISTS resguardo_ops (op_id TEXT PRIMARY KEY, cuando TIMESTAMPTZ NOT NULL DEFAULT now())`.catch(e => console.error("resguardo_ops:", e.message));
 app.use("/api/resguardos", async (req, res, next) => {
   const op = req.method === "POST" ? String(req.body?.opId ?? "").slice(0, 80) : "";
@@ -455,6 +457,9 @@ app.get("/api/resguardos", sesion, async (req, res) => {
       FROM resguardo_bienes b LEFT JOIN resguardo_correctos c ON c.no_inventario = b.no_inventario ORDER BY b.persona_id, b.orden`;
     const tf = jwt.sign({ proposito: "fotos" }, SECRETO, { expiresIn: "8h" }), tr = jwt.sign({ proposito: "resguardo" }, SECRETO, { expiresIn: "8h" });
     const pcs = await sql`SELECT persona_id, no_inventario, descripcion, marca, modelo, serie FROM resguardo_computadoras ORDER BY persona_id, no_inventario`;
+    const tels = await sql`SELECT persona_id, no_inventario, descripcion, marca, modelo, serie, agrupado FROM resguardo_telefonos ORDER BY persona_id, no_inventario`.catch(() => []);
+    const porTel = new Map();
+    for (const t of tels) { if (!porTel.has(t.persona_id)) porTel.set(t.persona_id, []); porTel.get(t.persona_id).push({ inv: t.no_inventario, desc: t.descripcion, marca: t.marca, modelo: t.modelo, serie: t.serie, agrupado: t.agrupado }); }
     const muds = await sql`SELECT id, no_inventario, descripcion, serie, persona FROM mudanza_inventario ORDER BY id`.catch(() => []);
     const quienMud = emparejarMudanza(personas), porMud = new Map();
     for (const m of muds) { const pid = quienMud(m.persona); if (!pid) continue; if (!porMud.has(pid)) porMud.set(pid, []); porMud.get(pid).push({ inv: m.no_inventario, desc: m.descripcion, serie: m.serie }); }
@@ -462,7 +467,7 @@ app.get("/api/resguardos", sesion, async (req, res) => {
     for (const c of pcs) { if (!porPc.has(c.persona_id)) porPc.set(c.persona_id, []); porPc.get(c.persona_id).push({ inv: c.no_inventario, desc: c.descripcion, marca: c.marca, modelo: c.modelo, serie: c.serie }); }
     const por = new Map();
     for (const b of bienes) { if (!por.has(b.persona_id)) por.set(b.persona_id, []); por.get(b.persona_id).push({ inv: b.no_inventario, ok: b.correcto, tipo: b.tipo, modelo: b.modelo, desc: b.descripcion, serie: b.serie, obs: b.observaciones, marca: b.marca, carac: b.caracteristicas, ...(b.nuevo ? { nuevo: true, fotos: Array.from({ length: b.nfotos }, (_, i) => `api/resguardos/bien-foto/${encodeURIComponent(b.no_inventario)}/${i}?t=${tf}`) } : {}) }); }
-    res.json({ ok: true, personas: personas.map(({ tiene_foto, tiene_pdf, tiene_pdf_pc, foto_v, ...p }) => ({ ...p, resguardo: tiene_pdf ? `api/resguardos/${p.id}/pdf?t=${tr}` : null, resguardo_pc: tiene_pdf_pc ? `api/resguardos/${p.id}/pdf-computo?t=${tr}` : null, computadoras: porPc.get(p.id) || [], mudanza: porMud.get(p.id) || [], foto: tiene_foto ? `api/resguardos/${p.id}/foto?t=${tf}&v=${foto_v}` : null, bienes: por.get(p.id) || [] })) });
+    res.json({ ok: true, personas: personas.map(({ tiene_foto, tiene_pdf, tiene_pdf_pc, foto_v, ...p }) => ({ ...p, resguardo: tiene_pdf ? `api/resguardos/${p.id}/pdf?t=${tr}` : null, resguardo_pc: tiene_pdf_pc ? `api/resguardos/${p.id}/pdf-computo?t=${tr}` : null, computadoras: porPc.get(p.id) || [], telefonos: porTel.get(p.id) || [], mudanza: porMud.get(p.id) || [], foto: tiene_foto ? `api/resguardos/${p.id}/foto?t=${tf}&v=${foto_v}` : null, bienes: por.get(p.id) || [] })) });
   } catch (e) { fallo(res, e, "No se pudieron cargar los resguardos."); }
 });
 

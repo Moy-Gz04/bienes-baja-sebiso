@@ -9,29 +9,32 @@ const conteo = (ps) => { const c = ps.filter(p => p.bienes.length), ok = c.filte
 const textoConteo = (k) => `<b class="rg-c-ok"><i class="bi bi-check-circle-fill"></i> ${k.ok} confirmados</b> · <b class="rg-c-falta"><i class="bi bi-hourglass-split"></i> ${k.falta} por confirmar</b> <small>(bienes: ${k.bOk} correctos · ${k.bFalta} por confirmar)</small>`;
 const nCafe = (p) => (p.mudanza || []).length + p.bienes.filter(b => b.nuevo).length;
 const nPc = (p) => (p.computadoras || []).length;
+const nTel = (p) => (p.telefonos || []).length;
+const telTxt = (t) => [t.desc, t.marca, t.modelo, t.serie && "Serie " + t.serie, t.agrupado && "Agrupado " + t.agrupado].filter(Boolean).join(" · ");
 const VISIBLES = 6;   // bienes que se ven sin abrir la tarjeta
 
 function filtrados() {
   const q = norm($("rgBuscar").value).split(/\s+/).filter(Boolean), foto = $("rgFoto").value, tipo = $("rgTipo").value, conf = $("rgEstado").value, bien = $("rgBien").value;
-  return PERSONAS.filter(p => (!bien || (bien === "pc" ? nPc(p) : nCafe(p))) && (!estado.area || p.area === estado.area) && (!conf || (conf === "ok" ? confirmada(p) : p.bienes.length > 0 && !confirmada(p))) && (!foto || (foto === "si") === !!p.foto) && (!tipo || (tipo === "v") === p.vacante) && q.every(t => p.indice.includes(t)));
+  return PERSONAS.filter(p => (!bien || (bien === "pc" ? nPc(p) : bien === "tel" ? nTel(p) : nCafe(p))) && (!estado.area || p.area === estado.area) && (!conf || (conf === "ok" ? confirmada(p) : p.bienes.length > 0 && !confirmada(p))) && (!foto || (foto === "si") === !!p.foto) && (!tipo || (tipo === "v") === p.vacante) && q.every(t => p.indice.includes(t)));
 }
 
 function tarjeta(p) {
-  const abierta = estado.abiertos.has(p.id), n = p.bienes.length, npc = (p.computadoras || []).length + (p.mudanza || []).length, fl = $("rgBien").value, total = fl === "pc" ? nPc(p) : fl === "mud" ? nCafe(p) : n + npc;
+  const abierta = estado.abiertos.has(p.id), n = p.bienes.length, npc = (p.computadoras || []).length + (p.mudanza || []).length + nTel(p), fl = $("rgBien").value, total = fl === "pc" ? nPc(p) : fl === "tel" ? nTel(p) : fl === "mud" ? nCafe(p) : n + npc;
   const avatar = p.foto ? `<img src="${esc(p.foto)}" alt="Foto de ${esc(p.nombre)}" loading="lazy">` : `<span class="rg-ini${p.vacante ? " vac" : ""}">${p.vacante ? '<i class="bi bi-person-dash"></i>' : esc(iniciales(p.nombre))}</span>`;
   const detalle = (b) => [b.desc, b.carac].filter(Boolean).join(" — ");
   const filtro = $("rgBien").value;
   const chips = p.bienes.filter(b => !filtro || (filtro === "mud" && b.nuevo)).map(b => `<li data-inv="${esc(b.inv)}"${b.nuevo ? ' class="mud"' : b.ok ? ' class="ok"' : ""}${detalle(b) ? ` title="${esc(detalle(b))}"` : ""}>${b.nuevo ? '<i class="bi bi-stars"></i> ' : ""}${esc(b.inv)}${b.fotos?.length ? ` <a class="rg-chip-foto" href="${esc(b.fotos[0])}" target="_blank" rel="noopener" title="Ver foto" aria-label="Ver foto de ${esc(b.inv)}"><i class="bi bi-camera-fill"></i></a>` : ""}${b.desc ? `<small>${esc(b.desc)}</small>` : ""}</li>`).join("");
-  const pcs = filtro === "mud" ? "" : (p.computadoras || []).map(c => `<li class="pc" title="${esc([c.desc, c.marca, c.modelo, c.serie && "Serie " + c.serie].filter(x => x && x !== "-").join(" · "))}"><i class="bi bi-pc-display"></i> ${esc(c.inv)}<small>${esc(c.desc || "COMPUTADORA")}</small></li>`).join("");
-  const mud = filtro === "pc" ? "" : (p.mudanza || []).map(m => `<li class="mud" title="${esc(["Inventario · Mudanza", m.desc, m.serie && m.serie !== "S/S" && "Serie " + m.serie].filter(Boolean).join(" · "))}"><i class="bi bi-truck"></i> ${esc(m.inv)}<small>${esc(m.desc || "")}</small></li>`).join("");
-  const todos = ((filtro === "pc" ? "" : chips) + pcs + mud).split("</li>").filter(Boolean).map(x => x + "</li>"), vis = abierta ? todos : todos.slice(0, VISIBLES);
+  const tels = filtro && filtro !== "tel" ? "" : (p.telefonos || []).map(t => `<li class="tel" title="${esc(telTxt(t))}"><i class="bi bi-telephone-fill"></i> ${esc(t.inv)}<small>${esc(t.desc || "Teléfono")}</small></li>`).join("");
+  const pcs = filtro === "mud" || filtro === "tel" ? "" : (p.computadoras || []).map(c => `<li class="pc" title="${esc([c.desc, c.marca, c.modelo, c.serie && "Serie " + c.serie].filter(x => x && x !== "-").join(" · "))}"><i class="bi bi-pc-display"></i> ${esc(c.inv)}<small>${esc(c.desc || "COMPUTADORA")}</small></li>`).join("");
+  const mud = filtro === "pc" || filtro === "tel" ? "" : (p.mudanza || []).map(m => `<li class="mud" title="${esc(["Inventario · Mudanza", m.desc, m.serie && m.serie !== "S/S" && "Serie " + m.serie].filter(Boolean).join(" · "))}"><i class="bi bi-truck"></i> ${esc(m.inv)}<small>${esc(m.desc || "")}</small></li>`).join("");
+  const todos = ((filtro === "pc" || filtro === "tel" ? "" : chips) + pcs + tels + mud).split("</li>").filter(Boolean).map(x => x + "</li>"), vis = abierta ? todos : todos.slice(0, VISIBLES);
   const mas = total > VISIBLES ? `<button type="button" class="rg-mas" data-id="${p.id}" aria-expanded="${abierta}"><i class="bi bi-arrows-${abierta ? "collapse" : "expand"}"></i> ${abierta ? "Ver menos" : `Ver todos (${total})`}</button>` : "";
   return `<article class="rg-card${p.vacante ? " vacante" : ""}${abierta ? " abierta" : ""}" data-persona="${p.id}">
     <div class="rg-foto">${avatar}</div>
     <div class="rg-datos"><h3>${esc(p.nombre)}</h3>
       <p class="rg-cargo">${esc(p.cargo || (p.vacante ? "Plaza vacante" : "Sin cargo registrado"))}</p>
       ${p.jefe ? `<p class="rg-jefe"><i class="bi bi-diagram-2"></i> ${esc(p.jefe)}</p>` : ""}</div>
-    <div class="rg-total"><b>${n}</b><span>${n === 1 ? "bien" : "bienes"}</span>${p.computadoras?.length ? `<em class="rg-total-pc"><i class="bi bi-pc-display"></i> ${p.computadoras.length}</em>` : ""}${p.mudanza?.length ? `<em class="rg-total-mud" title="Capturados en Inventario · Mudanza"><i class="bi bi-truck"></i> ${p.mudanza.length}</em>` : ""}</div>
+    <div class="rg-total"><b>${n}</b><span>${n === 1 ? "bien" : "bienes"}</span>${p.computadoras?.length ? `<em class="rg-total-pc"><i class="bi bi-pc-display"></i> ${p.computadoras.length}</em>` : ""}${nTel(p) ? `<em class="rg-total-tel" title="Teléfonos"><i class="bi bi-telephone-fill"></i> ${nTel(p)}</em>` : ""}${p.mudanza?.length ? `<em class="rg-total-mud" title="Capturados en Inventario · Mudanza"><i class="bi bi-truck"></i> ${p.mudanza.length}</em>` : ""}</div>
     <ul class="rg-bienes">${vis.join("")}</ul>
     <div class="rg-pie">${mas}${p.vacante && !n ? `<button type="button" class="tv-btn rg-borrar" data-borrar="${p.id}" title="Eliminar vacante" aria-label="Eliminar ${esc(p.nombre)}"><i class="bi bi-trash3"></i></button>` : ""}<button type="button" class="tv-btn rg-admin" data-admin="${p.id}"><i class="bi bi-pencil-square"></i> ${p.vacante ? "Editar / registrar" : "Editar / mover / foto"}</button>${p.resguardo ? `<a class="tv-btn rg-pdf${p.por_actualizar ? " pendiente" : ""}" href="${esc(p.resguardo)}" target="_blank" rel="noopener"${p.por_actualizar ? ' title="PDF por actualizar: se movieron bienes o se registró a la persona después de generarlo"' : ""}><i class="bi bi-file-earmark-pdf"></i> Ver resguardo${p.por_actualizar ? '<span class="rg-pend-chip"><i class="bi bi-arrow-repeat"></i> Por actualizar</span>' : ""}</a>` : ""}${p.resguardo_pc ? `<a class="tv-btn rg-pdf rg-pdf-pc" href="${esc(p.resguardo_pc)}" target="_blank" rel="noopener"><i class="bi bi-pc-display"></i> Resguardo cómputo</a>` : ""}</div></article>`;
 }
@@ -41,7 +44,7 @@ function pintar() {
   for (const p of lista) { if (!porArea.has(p.area)) porArea.set(p.area, new Map()); const s = porArea.get(p.area); if (!s.has(p.seccion)) s.set(p.seccion, []); s.get(p.seccion).push(p); }
   const bienes = lista.reduce((a, p) => a + p.bienes.length, 0);
   const kt = conteo(lista);
-  $("rgResumen").innerHTML = `<div><b>${lista.length}</b>personas</div><div><b>${bienes.toLocaleString("es-MX")}</b>bienes</div><div><b>${porArea.size}</b>${porArea.size === 1 ? "área" : "áreas"}</div><div class="rg-c-ok"><b>${kt.ok}</b>confirmados</div><div class="rg-c-falta"><b>${kt.falta}</b>por confirmar</div><button type="button" class="rg-k-pc${$("rgBien").value === "pc" ? " on" : ""}" data-bien="pc" aria-pressed="${$("rgBien").value === "pc"}"><b>${lista.reduce((a, p) => a + nPc(p), 0)}</b>cómputo</button><button type="button" class="rg-k-mud${$("rgBien").value === "mud" ? " on" : ""}" data-bien="mud" aria-pressed="${$("rgBien").value === "mud"}"><b>${lista.reduce((a, p) => a + nCafe(p), 0)}</b>bienes nuevos</button>`;
+  $("rgResumen").innerHTML = `<div><b>${lista.length}</b>personas</div><div><b>${bienes.toLocaleString("es-MX")}</b>bienes</div><div><b>${porArea.size}</b>${porArea.size === 1 ? "área" : "áreas"}</div><div class="rg-c-ok"><b>${kt.ok}</b>confirmados</div><div class="rg-c-falta"><b>${kt.falta}</b>por confirmar</div><button type="button" class="rg-k-pc${$("rgBien").value === "pc" ? " on" : ""}" data-bien="pc" aria-pressed="${$("rgBien").value === "pc"}"><b>${lista.reduce((a, p) => a + nPc(p), 0)}</b>cómputo</button><button type="button" class="rg-k-tel${$("rgBien").value === "tel" ? " on" : ""}" data-bien="tel" aria-pressed="${$("rgBien").value === "tel"}"><b>${lista.reduce((a, p) => a + nTel(p), 0)}</b>teléfonos</button><button type="button" class="rg-k-mud${$("rgBien").value === "mud" ? " on" : ""}" data-bien="mud" aria-pressed="${$("rgBien").value === "mud"}"><b>${lista.reduce((a, p) => a + nCafe(p), 0)}</b>bienes nuevos</button>`;
   $("rgLista").innerHTML = lista.length ? [...porArea].map(([area, secs]) => {
     const total = [...secs.values()].flat();
     // Cada sección: primero su personal y al final sus vacantes; "Agregar vacante" va al cierre del área
@@ -190,7 +193,7 @@ $("rgLista").addEventListener("click", (e) => {
 // ── Ventana de la persona: mover un No. de inventario a otra persona, cambiar la foto y registrar a alguien en una vacante
 const dlg = { id: 0, editar: false, borrar: false, mover: null, area: "", msg: "", ok: true, ocupado: false };
 const porId = (id) => PERSONAS.find(p => p.id === id);
-function indexar(p) { p.indice = norm([p.nombre, p.cargo, p.jefe, p.seccion, p.area, ...p.bienes.flatMap(b => [b.inv, b.desc, b.tipo, b.serie]), ...(p.computadoras || []).flatMap(c => [c.inv, c.serie, "computadora"]), ...(p.mudanza || []).flatMap(m => [m.inv, m.desc, m.serie, "mudanza"])].join(" ")); }
+function indexar(p) { p.indice = norm([p.nombre, p.cargo, p.jefe, p.seccion, p.area, ...p.bienes.flatMap(b => [b.inv, b.desc, b.tipo, b.serie]), ...(p.computadoras || []).flatMap(c => [c.inv, c.serie, "computadora"]), ...(p.telefonos || []).flatMap(t => [t.inv, t.serie, t.agrupado, t.modelo, "telefono"]), ...(p.mudanza || []).flatMap(m => [m.inv, m.desc, m.serie, "mudanza"])].join(" ")); }
 function reducir(archivo) {
   return new Promise((ok, mal) => {
     const url = URL.createObjectURL(archivo), img = new Image();
@@ -262,7 +265,9 @@ function pintarDlg() {
     <h3 class="rg-d-tit">Bienes en resguardo <small>${p.bienes.length}</small></h3>
     ${p.bienes.length ? `<ul class="rg-d-bienes">${bienes}</ul>` : `<p class="rg-vacio rg-d-vacio">No tiene bienes asignados.</p>`}
     ${p.computadoras?.length ? `<h3 class="rg-d-tit rg-d-tit-pc">Equipo de cómputo <small>${p.computadoras.length}</small></h3>
-    <ul class="rg-d-bienes rg-d-pcs">${p.computadoras.map(c => `<li class="pc"><div class="rg-b-fila"><i class="bi bi-pc-display"></i><div class="rg-b-txt"><b>${esc(c.inv)}</b><small>${esc([c.desc, c.marca, c.modelo, c.serie && "Serie " + c.serie].filter(x => x && x !== "-").join(" · "))}</small></div></div></li>`).join("")}</ul>` : ""}`;
+    <ul class="rg-d-bienes rg-d-pcs">${p.computadoras.map(c => `<li class="pc"><div class="rg-b-fila"><i class="bi bi-pc-display"></i><div class="rg-b-txt"><b>${esc(c.inv)}</b><small>${esc([c.desc, c.marca, c.modelo, c.serie && "Serie " + c.serie].filter(x => x && x !== "-").join(" · "))}</small></div></div></li>`).join("")}</ul>` : ""}
+    ${nTel(p) ? `<h3 class="rg-d-tit rg-d-tit-tel">Teléfonos <small>${nTel(p)}</small></h3>
+    <ul class="rg-d-bienes rg-d-tels">${p.telefonos.map(t => `<li class="tel"><div class="rg-b-fila"><i class="bi bi-telephone-fill"></i><div class="rg-b-txt"><b>${esc(t.inv)}</b><small>${esc(telTxt(t))}</small></div></div></li>`).join("")}</ul>` : ""}`;
 }
 
 function abrirPersona(id, inv) {
