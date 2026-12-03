@@ -23,10 +23,10 @@ function tarjeta(p) {
   const avatar = p.foto ? `<img src="${esc(p.foto)}" alt="Foto de ${esc(p.nombre)}" loading="lazy">` : `<span class="rg-ini${p.vacante ? " vac" : ""}">${p.vacante ? '<i class="bi bi-person-dash"></i>' : esc(iniciales(p.nombre))}</span>`;
   const detalle = (b) => [b.desc, b.carac].filter(Boolean).join(" — ");
   const filtro = $("rgBien").value;
-  const chips = p.bienes.filter(b => !filtro || (filtro === "mud" && b.nuevo)).map(b => `<li data-inv="${esc(b.inv)}"${b.nuevo ? ' class="mud"' : b.ok ? ' class="ok"' : ""}${detalle(b) ? ` title="${esc(detalle(b))}"` : ""}>${b.nuevo ? '<i class="bi bi-stars"></i> ' : ""}${esc(b.inv)}${b.fotos?.length ? ` <a class="rg-chip-foto" href="${esc(b.fotos[0])}" target="_blank" rel="noopener" title="Ver foto" aria-label="Ver foto de ${esc(b.inv)}"><i class="bi bi-camera-fill"></i></a>` : ""}${b.desc ? `<small>${esc(b.desc)}</small>` : ""}</li>`).join("");
-  const tels = filtro && filtro !== "tel" ? "" : (p.telefonos || []).map(t => `<li class="tel" title="${esc(telTxt(t))}"><i class="bi bi-telephone-fill"></i> ${esc(t.inv)}<small>${esc(t.desc || "Teléfono")}</small></li>`).join("");
-  const pcs = filtro === "mud" || filtro === "tel" ? "" : (p.computadoras || []).map(c => `<li class="pc" title="${esc([c.desc, c.marca, c.modelo, c.serie && "Serie " + c.serie].filter(x => x && x !== "-").join(" · "))}"><i class="bi bi-pc-display"></i> ${esc(c.inv)}<small>${esc(c.desc || "COMPUTADORA")}</small></li>`).join("");
-  const mud = filtro === "pc" || filtro === "tel" ? "" : (p.mudanza || []).map(m => `<li class="mud" title="${esc(["Inventario · Mudanza", m.desc, m.serie && m.serie !== "S/S" && "Serie " + m.serie].filter(Boolean).join(" · "))}"><i class="bi bi-truck"></i> ${esc(m.inv)}<small>${esc(m.desc || "")}</small></li>`).join("");
+  const chips = p.bienes.filter(b => !filtro || (filtro === "mud" && b.nuevo)).map(b => `<li data-inv="${esc(b.inv)}" data-k="b:${esc(b.inv)}"${b.nuevo ? ' class="mud"' : b.ok ? ' class="ok"' : ""}${detalle(b) ? ` title="${esc(detalle(b))}"` : ""}>${b.nuevo ? '<i class="bi bi-stars"></i> ' : ""}${esc(b.inv)}${b.fotos?.length ? ` <a class="rg-chip-foto" href="${esc(b.fotos[0])}" target="_blank" rel="noopener" title="Ver foto" aria-label="Ver foto de ${esc(b.inv)}"><i class="bi bi-camera-fill"></i></a>` : ""}${b.desc ? `<small>${esc(b.desc)}</small>` : ""}</li>`).join("");
+  const tels = filtro && filtro !== "tel" ? "" : (p.telefonos || []).map(t => `<li class="tel" data-k="t:${esc(t.inv)}" title="${esc(telTxt(t))}"><i class="bi bi-telephone-fill"></i> ${esc(t.inv)}<small>${esc(t.desc || "Teléfono")}</small></li>`).join("");
+  const pcs = filtro === "mud" || filtro === "tel" ? "" : (p.computadoras || []).map(c => `<li class="pc" data-k="c:${esc(c.inv)}" title="${esc([c.desc, c.marca, c.modelo, c.serie && "Serie " + c.serie].filter(x => x && x !== "-").join(" · "))}"><i class="bi bi-pc-display"></i> ${esc(c.inv)}<small>${esc(c.desc || "COMPUTADORA")}</small></li>`).join("");
+  const mud = filtro === "pc" || filtro === "tel" ? "" : (p.mudanza || []).map(m => `<li class="mud" data-k="m:${esc(m.id)}" title="${esc(["Inventario · Mudanza", m.desc, m.serie && m.serie !== "S/S" && "Serie " + m.serie].filter(Boolean).join(" · "))}"><i class="bi bi-truck"></i> ${esc(m.inv)}<small>${esc(m.desc || "")}</small></li>`).join("");
   const todos = ((filtro === "pc" || filtro === "tel" ? "" : chips) + pcs + tels + mud).split("</li>").filter(Boolean).map(x => x + "</li>"), vis = abierta ? todos : todos.slice(0, VISIBLES);
   const mas = total > VISIBLES ? `<button type="button" class="rg-mas" data-id="${p.id}" aria-expanded="${abierta}"><i class="bi bi-arrows-${abierta ? "collapse" : "expand"}"></i> ${abierta ? "Ver menos" : `Ver todos (${total})`}</button>` : "";
   return `<article class="rg-card${p.vacante ? " vacante" : ""}${abierta ? " abierta" : ""}" data-persona="${p.id}">
@@ -185,13 +185,33 @@ $("rgLista").addEventListener("click", (e) => {
   if (b) { const id = Number(b.dataset.id); estado.abiertos.has(id) ? estado.abiertos.delete(id) : estado.abiertos.add(id); pintar(); return; }
   if (e.target.closest("a")) return;
   const card = e.target.closest(".rg-card"); if (!card) return;
-  const chip = e.target.closest("[data-inv]");
-  abrirPersona(Number(card.dataset.persona), chip ? chip.dataset.inv : null);
+  const chip = e.target.closest("[data-k]");
+  abrirPersona(Number(card.dataset.persona), chip?.dataset.inv || null, chip?.dataset.k || null);
 });
+// Si lo escrito es un No. de inventario exacto, abre esa tarjeta, la centra y marca el bien; con Enter abre su ventana
+function buscarInventario() {
+  const q = norm($("rgBuscar").value).trim(); if (!q || /\s/.test(q)) return null;
+  for (const p of PERSONAS) {
+    const hit = [...p.bienes.map(b => [b.inv, "b:" + b.inv]), ...(p.computadoras || []).map(c => [c.inv, "c:" + c.inv]), ...(p.telefonos || []).map(t => [t.inv, "t:" + t.inv]), ...(p.mudanza || []).map(m => [m.inv, "m:" + m.id])].find(([inv]) => norm(inv) === q);
+    if (hit) return { p, k: hit[1] };
+  }
+  return null;
+}
+let saltoT = 0;
+function saltar() {
+  const r = buscarInventario(); if (!r) return;
+  if (!estado.abiertos.has(r.p.id)) { estado.abiertos.add(r.p.id); pintar(); }
+  const card = $("rgLista").querySelector(`.rg-card[data-persona="${r.p.id}"]`); if (!card) return;
+  card.scrollIntoView({ behavior: "smooth", block: "center" });
+  card.classList.remove("rg-salto"); void card.offsetWidth; card.classList.add("rg-salto");
+  card.querySelectorAll(".rg-bienes li").forEach(li => li.classList.toggle("foco", li.dataset.k === r.k));
+}
+$("rgBuscar").addEventListener("input", () => { clearTimeout(saltoT); saltoT = setTimeout(saltar, 350); });
+$("rgBuscar").addEventListener("keydown", (e) => { if (e.key !== "Enter") return; const r = buscarInventario(); if (!r) return; e.preventDefault(); clearTimeout(saltoT); abrirPersona(r.p.id, null, r.k); });
 ["rgBuscar", "rgFoto", "rgTipo", "rgEstado", "rgBien"].forEach(id => $(id).addEventListener("input", (e) => { if (e.target.tagName === "SELECT") e.target.classList.toggle("activo", !!e.target.value); pintar(); }));
 
 // ── Ventana de la persona: mover un No. de inventario a otra persona, cambiar la foto y registrar a alguien en una vacante
-const dlg = { id: 0, editar: false, borrar: false, mover: null, quitar: null, area: "", msg: "", ok: true, ocupado: false };
+const dlg = { id: 0, editar: false, borrar: false, mover: null, quitar: null, foco: null, area: "", msg: "", ok: true, ocupado: false };
 const porId = (id) => PERSONAS.find(p => p.id === id);
 function indexar(p) { p.indice = norm([p.nombre, p.cargo, p.jefe, p.seccion, p.area, ...p.bienes.flatMap(b => [b.inv, b.desc, b.tipo, b.serie]), ...(p.computadoras || []).flatMap(c => [c.inv, c.serie, "computadora"]), ...(p.telefonos || []).flatMap(t => [t.inv, t.serie, t.agrupado, t.modelo, "telefono"]), ...(p.mudanza || []).flatMap(m => [m.inv, m.desc, m.serie, "mudanza"])].join(" ")); }
 function reducir(archivo) {
@@ -216,6 +236,11 @@ function opcionesPersonas(area, excluir) {
   return `<option value="">Elige a la persona…</option>` + [...secs].map(([s, qs]) => `<optgroup label="${esc(s)}">${qs.map(q => `<option value="${q.id}">${esc(etiqueta(q))} · ${q.bienes.length}</option>`).join("")}</optgroup>`).join("");
 }
 
+// Botón de eliminar y su confirmación, iguales para bienes, teléfonos y cafés (clave "b:", "t:" o "m:")
+const btnQuitar = (k, inv) => `<button type="button" class="tv-btn rg-b-quitar${dlg.quitar === k ? " on" : ""}" data-quitar="${esc(k)}" aria-expanded="${dlg.quitar === k}" title="Eliminar del resguardo" aria-label="Eliminar ${esc(inv)} del resguardo"><i class="bi bi-trash3"></i></button>`;
+const confQuitar = (k, inv, p) => dlg.quitar !== k ? "" : `<div class="rg-confirmar rg-b-conf" role="alert"><p><i class="bi bi-exclamation-triangle"></i> ¿Eliminar el <b>${esc(inv)}</b> del resguardo de ${esc(p.nombre)}?</p><div><button type="button" class="tv-btn" data-quitar="${esc(k)}">Cancelar</button><button type="button" class="tv-btn rg-btn-borrar on" id="rgQuitarSi" ${dlg.ocupado ? "disabled" : ""}><i class="bi bi-trash3"></i> Sí, eliminar</button></div></div>`;
+const filaExtra = (k, inv, cls, ico, txt, p, quitar = true) => `<li class="${cls}${dlg.quitar === k ? " abierto" : ""}${dlg.foco === k ? " foco" : ""}" data-k="${esc(k)}"><div class="rg-b-fila"><i class="bi ${ico}"></i><div class="rg-b-txt"><b>${esc(inv)}</b><small>${esc(txt)}</small></div>${quitar ? btnQuitar(k, inv) : ""}</div>${quitar ? confQuitar(k, inv, p) : ""}</li>`;
+
 function pintarDlg() {
   const p = porId(dlg.id); if (!p) return;
   const foto = p.foto ? `<img src="${esc(p.foto)}" alt="Foto de ${esc(p.nombre)}">` : `<span class="rg-ini${p.vacante ? " vac" : ""}">${p.vacante ? '<i class="bi bi-person-dash"></i>' : esc(iniciales(p.nombre))}</span>`;
@@ -239,12 +264,12 @@ function pintarDlg() {
     </form>` : "";
   const bienes = p.bienes.map(b => {
     const sub = [b.desc, [b.marca, b.modelo].filter(v => v && v !== "-").join(" "), b.serie && b.serie !== "-" ? "Serie " + b.serie : ""].filter(Boolean).join(" · ");
-    const abierto = dlg.mover === b.inv, quitando = dlg.quitar === b.inv;
-    return `<li class="${abierto || quitando ? "abierto" : ""}${b.ok ? " ok" : ""}"><div class="rg-b-fila"><div class="rg-b-txt"><b>${esc(b.inv)}</b>${sub ? `<small>${esc(sub)}</small>` : ""}</div>
+    const k = "b:" + b.inv, abierto = dlg.mover === b.inv, quitando = dlg.quitar === k;
+    return `<li class="${abierto || quitando ? "abierto" : ""}${b.ok ? " ok" : ""}${b.nuevo ? " mud" : ""}${dlg.foco === k ? " foco" : ""}" data-k="${esc(k)}"><div class="rg-b-fila"><div class="rg-b-txt"><b>${esc(b.inv)}</b>${sub ? `<small>${esc(sub)}</small>` : ""}</div>
       <button type="button" class="tv-btn rg-b-ok${b.ok ? " on" : ""}" data-ok="${esc(b.inv)}" aria-pressed="${!!b.ok}" ${dlg.ocupado ? "disabled" : ""}><i class="bi bi-check-circle${b.ok ? "-fill" : ""}"></i> ${b.ok ? "Correcto" : "Marcar correcto"}</button>
       <button type="button" class="tv-btn rg-b-mover" data-mover="${esc(b.inv)}" aria-expanded="${abierto}"><i class="bi bi-arrow-left-right"></i> ${abierto ? "Cancelar" : "Mover"}</button>
-      <button type="button" class="tv-btn rg-b-quitar${quitando ? " on" : ""}" data-quitar="${esc(b.inv)}" aria-expanded="${quitando}" title="Eliminar este bien del resguardo" aria-label="Eliminar ${esc(b.inv)} del resguardo"><i class="bi bi-trash3"></i></button></div>
-      ${quitando ? `<div class="rg-confirmar rg-b-conf" role="alert"><p><i class="bi bi-exclamation-triangle"></i> ¿Eliminar el <b>${esc(b.inv)}</b> del resguardo de ${esc(p.nombre)}?</p><div><button type="button" class="tv-btn" data-quitar="${esc(b.inv)}">Cancelar</button><button type="button" class="tv-btn rg-btn-borrar on" id="rgQuitarSi" ${dlg.ocupado ? "disabled" : ""}><i class="bi bi-trash3"></i> Sí, eliminar</button></div></div>` : ""}
+      ${btnQuitar(k, b.inv)}</div>
+      ${confQuitar(k, b.inv, p)}
       ${abierto ? `<div class="rg-mover">
         <label>Área<select id="rgMovArea">${areasOrden().map(a => `<option${a === dlg.area ? " selected" : ""}>${esc(a)}</option>`).join("")}</select></label>
         <label>Persona que lo recibe<select id="rgMovPersona">${opcionesPersonas(dlg.area, p.id)}</select></label>
@@ -267,18 +292,21 @@ function pintarDlg() {
     <h3 class="rg-d-tit">Bienes en resguardo <small>${p.bienes.length}</small></h3>
     ${p.bienes.length ? `<ul class="rg-d-bienes">${bienes}</ul>` : `<p class="rg-vacio rg-d-vacio">No tiene bienes asignados.</p>`}
     ${p.computadoras?.length ? `<h3 class="rg-d-tit rg-d-tit-pc">Equipo de cómputo <small>${p.computadoras.length}</small></h3>
-    <ul class="rg-d-bienes rg-d-pcs">${p.computadoras.map(c => `<li class="pc"><div class="rg-b-fila"><i class="bi bi-pc-display"></i><div class="rg-b-txt"><b>${esc(c.inv)}</b><small>${esc([c.desc, c.marca, c.modelo, c.serie && "Serie " + c.serie].filter(x => x && x !== "-").join(" · "))}</small></div></div></li>`).join("")}</ul>` : ""}
+    <ul class="rg-d-bienes rg-d-pcs">${p.computadoras.map(c => filaExtra("c:" + c.inv, c.inv, "pc", "bi-pc-display", [c.desc, c.marca, c.modelo, c.serie && "Serie " + c.serie].filter(x => x && x !== "-").join(" · "), p, false)).join("")}</ul>` : ""}
     ${nTel(p) ? `<h3 class="rg-d-tit rg-d-tit-tel">Teléfonos <small>${nTel(p)}</small></h3>
-    <ul class="rg-d-bienes rg-d-tels">${p.telefonos.map(t => `<li class="tel"><div class="rg-b-fila"><i class="bi bi-telephone-fill"></i><div class="rg-b-txt"><b>${esc(t.inv)}</b><small>${esc(telTxt(t))}</small></div></div></li>`).join("")}</ul>` : ""}`;
+    <ul class="rg-d-bienes rg-d-tels">${p.telefonos.map(t => filaExtra("t:" + t.inv, t.inv, "tel", "bi-telephone-fill", telTxt(t), p)).join("")}</ul>` : ""}
+    ${p.mudanza?.length ? `<h3 class="rg-d-tit rg-d-tit-mud">Bienes nuevos · Mudanza <small>${p.mudanza.length}</small></h3>
+    <ul class="rg-d-bienes rg-d-muds">${p.mudanza.map(m => filaExtra("m:" + m.id, m.inv, "mud", "bi-truck", [m.desc, m.serie && m.serie !== "S/S" && "Serie " + m.serie].filter(Boolean).join(" · ") || "Capturado en Inventario · Mudanza", p)).join("")}</ul>` : ""}`;
 }
 
-function abrirPersona(id, inv) {
+function abrirPersona(id, inv, foco) {
   const p = porId(id); if (!p) return;
-  Object.assign(dlg, { id, editar: false, borrar: false, quitar: null, mover: inv && p.bienes.some(b => b.inv === inv) ? inv : null, area: p.area, msg: "", ok: true, ocupado: false });
+  Object.assign(dlg, { id, editar: false, borrar: false, quitar: null, foco: foco || (inv ? "b:" + inv : null), mover: inv && p.bienes.some(b => b.inv === inv) ? inv : null, area: p.area, msg: "", ok: true, ocupado: false });
   pintarDlg();
   const d = $("rgDlg");
   if (!d.open) { d.showModal(); document.documentElement.classList.add("con-ventana"); }
   if (dlg.mover) $("rgMovPersona")?.focus();
+  $("rgDlgCuerpo").querySelector("li.foco")?.scrollIntoView({ block: "center" });
 }
 const aviso = (msg, ok = true) => { dlg.msg = msg; dlg.ok = ok; };
 
@@ -339,11 +367,14 @@ async function eliminarVacante() {
 }
 
 async function quitarBien() {
-  const p = porId(dlg.id), inv = dlg.quitar; if (!p || !inv) return;
+  const p = porId(dlg.id), k = dlg.quitar; if (!p || !k) return;
+  const tipo = k[0], clave = k.slice(2), inv = tipo === "m" ? (p.mudanza.find(m => String(m.id) === clave)?.inv || clave) : clave;
   dlg.ocupado = true; pintarDlg();
-  const ok = await cambiar({ tipo: "quitar", ruta: "/api/resguardos/quitar", cuerpo: { persona: p.id, inv }, persona: p.id, texto: `Eliminar ${inv} del resguardo de ${p.nombre}` }, () => {
-    const i = p.bienes.findIndex(b => b.inv === inv); if (i >= 0) p.bienes.splice(i, 1);
-    p.por_actualizar = true; indexar(p); dlg.quitar = null; pintarAreas(); pintar();
+  const ok = await cambiar({ tipo: "quitar", ruta: "/api/resguardos/quitar", cuerpo: { persona: p.id, tipo, clave }, persona: p.id, texto: `Eliminar ${inv} del resguardo de ${p.nombre}` }, () => {
+    if (tipo === "t") p.telefonos = p.telefonos.filter(t => t.inv !== clave);
+    else if (tipo === "m") p.mudanza = p.mudanza.filter(m => String(m.id) !== clave);
+    else { const i = p.bienes.findIndex(b => b.inv === clave); if (i >= 0) p.bienes.splice(i, 1); p.por_actualizar = true; }
+    indexar(p); dlg.quitar = null; pintarAreas(); pintar();
   });
   dlg.ocupado = false;
   aviso(ok ? `Se eliminó el ${inv} del resguardo.${sufijoRed()}` : "No se pudo guardar el cambio en este equipo. Intenta de nuevo.", ok);

@@ -392,3 +392,17 @@
 .rg-b-quitar{ flex:none; padding:5px 9px; font-size:12px; color:#A32D2D; }
 .rg-b-quitar:hover, .rg-b-quitar.on{ border-color:#A32D2D; color:#A32D2D; background:#FDF3F3; }
 .rg-b-conf{ margin:0; border-width:1px 0 0; border-radius:0 0 11px 11px; padding:10px; }
+/* Cafés de mudanza en la ventana de la persona */
+.rg-d-tit-mud{ color:#5C3A1E; }
+.rg-d-muds > li.mud{ border-color:#C9A27E; background:#F5EBDF; }
+.rg-d-muds .rg-b-fila{ display:flex; align-items:center; gap:10px; padding:8px 12px; }
+.rg-d-muds .rg-b-fila > .bi{ color:#8A5A2E; font-size:18px; }
+.rg-d-muds .rg-b-txt b{ color:#5C3A1E; }
+.rg-d-tels .rg-b-fila, .rg-d-muds .rg-b-fila{ padding-right:10px; }
+.rg-card .rg-bienes li.mud, .rg-card .rg-bienes li.mud:hover{ cursor:pointer; }
+/* Salto del buscador a un No. de inventario */
+.rg-bienes li.foco, .rg-card .rg-bienes li.foco{ outline:2.5px solid #5F2132; outline-offset:1px; box-shadow:0 0 0 5px rgba(95,33,50,.15); }
+.rg-d-bienes > li.foco{ outline:2.5px solid #5F2132; outline-offset:1px; }
+.rg-card.rg-salto{ animation:rgSalto 1.6s ease-out; }
+@keyframes rgSalto{ 0%,30%{ box-shadow:0 0 0 4px rgba(95,33,50,.35); } 100%{ box-shadow:0 0 0 0 rgba(95,33,50,0); } }
+@media (prefers-reduced-motion:reduce){ .rg-card.rg-salto{ animation:none; outline:2px solid #5F2132; } }

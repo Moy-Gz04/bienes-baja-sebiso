@@ -427,6 +427,8 @@ sql`CREATE TABLE IF NOT EXISTS resguardo_computadoras (no_inventario TEXT PRIMAR
 sql`CREATE TABLE IF NOT EXISTS resguardo_compu_pdfs (persona_id INT PRIMARY KEY, nombre TEXT NOT NULL, pdf_drive_id TEXT NOT NULL, cuando TIMESTAMPTZ NOT NULL DEFAULT now())`.catch(e => console.error("resguardo_compu_pdfs:", e.message));
 // Teléfonos por persona (inventario_telefonos2.xlsx; se cargan con _resguardos/telefonos/subir.js)
 sql`CREATE TABLE IF NOT EXISTS resguardo_telefonos (no_inventario TEXT PRIMARY KEY, persona_id INT NOT NULL, descripcion TEXT, marca TEXT, modelo TEXT, serie TEXT, agrupado TEXT)`.catch(e => console.error("resguardo_telefonos:", e.message));
+// Teléfonos y cafés de mudanza quitados de un resguardo: no se borra su origen (Excel de teléfonos / captura de mudanza), solo se ocultan aquí
+sql`CREATE TABLE IF NOT EXISTS resguardo_quitados (tipo TEXT NOT NULL, clave TEXT NOT NULL, persona_id INT, datos JSONB, quien TEXT, cuando TIMESTAMPTZ NOT NULL DEFAULT now(), PRIMARY KEY (tipo, clave))`.catch(e => console.error("resguardo_quitados:", e.message));
 sql`CREATE TABLE IF NOT EXISTS resguardo_ops (op_id TEXT PRIMARY KEY, cuando TIMESTAMPTZ NOT NULL DEFAULT now())`.catch(e => console.error("resguardo_ops:", e.message));
 app.use("/api/resguardos", async (req, res, next) => {
   const op = req.method === "POST" ? String(req.body?.opId ?? "").slice(0, 80) : "";
@@ -451,18 +453,19 @@ app.get("/api/resguardos", sesion, async (req, res) => {
   if (!accesoResguardos(req, res)) return;
   try {
     const personas = await sql`SELECT p.id, p.orden, p.area, p.area_orden, p.seccion, p.nombre, p.vacante, p.cargo, p.jefe, p.foto_v, (p.foto_drive_id IS NOT NULL) AS tiene_foto, (d.pdf_drive_id IS NOT NULL) AS tiene_pdf, EXISTS (SELECT 1 FROM resguardo_compu_pdfs k WHERE k.persona_id = p.id) AS tiene_pdf_pc,
-      EXISTS (SELECT 1 FROM resguardo_cambios c WHERE c.persona_id = p.id AND c.tipo NOT IN ('foto', 'alta_vacante') AND c.cuando > COALESCE(d.cuando, 'epoch')) AS por_actualizar
+      EXISTS (SELECT 1 FROM resguardo_cambios c WHERE c.persona_id = p.id AND c.tipo NOT IN ('foto', 'alta_vacante', 'quita_tel', 'quita_mud') AND c.cuando > COALESCE(d.cuando, 'epoch')) AS por_actualizar
       FROM resguardo_personas p LEFT JOIN resguardo_pdfs d ON d.persona_id = p.id ORDER BY p.orden`;
     const bienes = await sql`SELECT b.persona_id, b.no_inventario, b.tipo, b.modelo, b.descripcion, b.serie, b.observaciones, b.marca, b.caracteristicas, b.nuevo, COALESCE(cardinality(b.foto_ids), 0) AS nfotos, (c.no_inventario IS NOT NULL) AS correcto
       FROM resguardo_bienes b LEFT JOIN resguardo_correctos c ON c.no_inventario = b.no_inventario ORDER BY b.persona_id, b.orden`;
     const tf = jwt.sign({ proposito: "fotos" }, SECRETO, { expiresIn: "8h" }), tr = jwt.sign({ proposito: "resguardo" }, SECRETO, { expiresIn: "8h" });
     const pcs = await sql`SELECT persona_id, no_inventario, descripcion, marca, modelo, serie FROM resguardo_computadoras ORDER BY persona_id, no_inventario`;
     const tels = await sql`SELECT persona_id, no_inventario, descripcion, marca, modelo, serie, agrupado FROM resguardo_telefonos ORDER BY persona_id, no_inventario`.catch(() => []);
+    const quitados = new Set((await sql`SELECT tipo, clave FROM resguardo_quitados`.catch(() => [])).map(q => q.tipo + ":" + q.clave));
     const porTel = new Map();
-    for (const t of tels) { if (!porTel.has(t.persona_id)) porTel.set(t.persona_id, []); porTel.get(t.persona_id).push({ inv: t.no_inventario, desc: t.descripcion, marca: t.marca, modelo: t.modelo, serie: t.serie, agrupado: t.agrupado }); }
+    for (const t of tels) { if (quitados.has("t:" + t.no_inventario)) continue; if (!porTel.has(t.persona_id)) porTel.set(t.persona_id, []); porTel.get(t.persona_id).push({ inv: t.no_inventario, desc: t.descripcion, marca: t.marca, modelo: t.modelo, serie: t.serie, agrupado: t.agrupado }); }
     const muds = await sql`SELECT id, no_inventario, descripcion, serie, persona FROM mudanza_inventario ORDER BY id`.catch(() => []);
     const quienMud = emparejarMudanza(personas), porMud = new Map();
-    for (const m of muds) { const pid = quienMud(m.persona); if (!pid) continue; if (!porMud.has(pid)) porMud.set(pid, []); porMud.get(pid).push({ inv: m.no_inventario, desc: m.descripcion, serie: m.serie }); }
+    for (const m of muds) { if (quitados.has("m:" + m.id)) continue; const pid = quienMud(m.persona); if (!pid) continue; if (!porMud.has(pid)) porMud.set(pid, []); porMud.get(pid).push({ id: m.id, inv: m.no_inventario, desc: m.descripcion, serie: m.serie }); }
     const porPc = new Map();
     for (const c of pcs) { if (!porPc.has(c.persona_id)) porPc.set(c.persona_id, []); porPc.get(c.persona_id).push({ inv: c.no_inventario, desc: c.descripcion, marca: c.marca, modelo: c.modelo, serie: c.serie }); }
     const por = new Map();
@@ -492,8 +495,17 @@ app.post("/api/resguardos/mover", sesion, async (req, res) => {
 app.post("/api/resguardos/quitar", sesion, async (req, res) => {
   if (!accesoResguardos(req, res)) return;
   try {
-    const persona = Number(req.body?.persona) || 0, inv = String(req.body?.inv ?? "").trim();
+    const persona = Number(req.body?.persona) || 0, tipo = ["t", "m"].includes(req.body?.tipo) ? req.body.tipo : "b", inv = String(req.body?.clave ?? req.body?.inv ?? "").trim();
     if (!persona || !inv) return res.status(400).json({ ok: false, mensaje: "Falta el No. de inventario." });
+    if (tipo !== "b") {   // teléfono o café de mudanza: se oculta del resguardo
+      const [d] = tipo === "t" ? await sql`SELECT * FROM resguardo_telefonos WHERE no_inventario = ${inv}`
+        : await sql`SELECT id, no_inventario, descripcion, serie, persona FROM mudanza_inventario WHERE id = ${Number(inv) || 0}`;
+      if (!d) return res.json({ ok: true });
+      await sql`INSERT INTO resguardo_quitados (tipo, clave, persona_id, datos, quien) VALUES (${tipo}, ${inv}, ${persona}, ${JSON.stringify(d)}::jsonb, ${req.usuario.usuario}) ON CONFLICT DO NOTHING`;
+      const [p] = await sql`SELECT nombre FROM resguardo_personas WHERE id = ${persona}`;
+      await cambio(persona, tipo === "t" ? "quita_tel" : "quita_mud", { inv: d.no_inventario, de: persona, de_nombre: p?.nombre }, req.usuario.usuario);
+      return res.json({ ok: true });
+    }
     const [b] = await sql`DELETE FROM resguardo_bienes WHERE id = (SELECT id FROM resguardo_bienes WHERE persona_id = ${persona} AND no_inventario = ${inv} ORDER BY orden LIMIT 1) RETURNING *`;
     if (!b) return res.json({ ok: true });   // ya no estaba: nada que hacer
     const [otro] = await sql`SELECT 1 FROM resguardo_bienes WHERE no_inventario = ${inv} LIMIT 1`;
