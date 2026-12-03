@@ -453,7 +453,7 @@ app.get("/api/resguardos", sesion, async (req, res) => {
   if (!accesoResguardos(req, res)) return;
   try {
     const personas = await sql`SELECT p.id, p.orden, p.area, p.area_orden, p.seccion, p.nombre, p.vacante, p.cargo, p.jefe, p.foto_v, (p.foto_drive_id IS NOT NULL) AS tiene_foto, (d.pdf_drive_id IS NOT NULL) AS tiene_pdf, EXISTS (SELECT 1 FROM resguardo_compu_pdfs k WHERE k.persona_id = p.id) AS tiene_pdf_pc,
-      EXISTS (SELECT 1 FROM resguardo_cambios c WHERE c.persona_id = p.id AND c.tipo NOT IN ('foto', 'alta_vacante', 'quita_tel', 'quita_mud') AND c.cuando > COALESCE(d.cuando, 'epoch')) AS por_actualizar
+      EXISTS (SELECT 1 FROM resguardo_cambios c WHERE c.persona_id = p.id AND c.tipo NOT IN ('foto', 'alta_vacante', 'quita_tel', 'quita_mud', 'inv_tel', 'inv_mud') AND c.cuando > COALESCE(d.cuando, 'epoch')) AS por_actualizar
       FROM resguardo_personas p LEFT JOIN resguardo_pdfs d ON d.persona_id = p.id ORDER BY p.orden`;
     const bienes = await sql`SELECT b.persona_id, b.no_inventario, b.tipo, b.modelo, b.descripcion, b.serie, b.observaciones, b.marca, b.caracteristicas, b.nuevo, COALESCE(cardinality(b.foto_ids), 0) AS nfotos, (c.no_inventario IS NOT NULL) AS correcto
       FROM resguardo_bienes b LEFT JOIN resguardo_correctos c ON c.no_inventario = b.no_inventario ORDER BY b.persona_id, b.orden`;
@@ -514,6 +514,43 @@ app.post("/api/resguardos/quitar", sesion, async (req, res) => {
     await cambio(persona, "quita", { inv, de: persona, de_nombre: p?.nombre, bien: b }, req.usuario.usuario);
     res.json({ ok: true });
   } catch (e) { fallo(res, e, "No se pudo eliminar el bien."); }
+});
+
+// Corregir el No. de inventario de un bien, teléfono (tipo "t") o café de mudanza (tipo "m", clave = id de la captura)
+app.post("/api/resguardos/inventario", sesion, async (req, res) => {
+  if (!accesoResguardos(req, res)) return;
+  try {
+    const persona = Number(req.body?.persona) || 0, tipo = ["t", "m"].includes(req.body?.tipo) ? req.body.tipo : "b";
+    const clave = String(req.body?.clave ?? "").trim(), nuevo = String(req.body?.nuevo ?? "").trim().replace(/\s+/g, " ").slice(0, 40);
+    if (!persona || !clave || !nuevo) return res.status(400).json({ ok: false, mensaje: "Escribe el nuevo No. de inventario." });
+    const [p] = await sql`SELECT nombre FROM resguardo_personas WHERE id = ${persona}`;
+    let antes;
+    if (tipo === "b") {
+      if (nuevo === clave) return res.json({ ok: true });
+      const [ya] = await sql`SELECT r.nombre FROM resguardo_bienes b JOIN resguardo_personas r ON r.id = b.persona_id WHERE b.no_inventario = ${nuevo} LIMIT 1`;
+      if (ya) return res.status(409).json({ ok: false, mensaje: `El ${nuevo} ya está en el resguardo de ${ya.nombre}.` });
+      const [b] = await sql`UPDATE resguardo_bienes SET no_inventario = ${nuevo} WHERE id = (SELECT id FROM resguardo_bienes WHERE persona_id = ${persona} AND no_inventario = ${clave} ORDER BY orden LIMIT 1) RETURNING id`;
+      if (!b) return res.status(404).json({ ok: false, mensaje: "Ese bien ya no está con esta persona. Recarga la página." });
+      const [otro] = await sql`SELECT 1 FROM resguardo_bienes WHERE no_inventario = ${clave} LIMIT 1`;
+      if (!otro) await sql`UPDATE resguardo_correctos SET no_inventario = ${nuevo} WHERE no_inventario = ${clave} AND NOT EXISTS (SELECT 1 FROM resguardo_correctos WHERE no_inventario = ${nuevo})`;
+      antes = clave;
+    } else if (tipo === "t") {
+      if (nuevo === clave) return res.json({ ok: true });
+      const [ya] = await sql`SELECT 1 FROM resguardo_telefonos WHERE no_inventario = ${nuevo}`;
+      if (ya) return res.status(409).json({ ok: false, mensaje: `Ya hay un teléfono con el ${nuevo}.` });
+      const [t] = await sql`UPDATE resguardo_telefonos SET no_inventario = ${nuevo} WHERE no_inventario = ${clave} RETURNING 1`;
+      if (!t) return res.status(404).json({ ok: false, mensaje: "Ese teléfono ya no existe. Recarga la página." });
+      antes = clave;
+    } else {
+      const [m] = await sql`SELECT no_inventario FROM mudanza_inventario WHERE id = ${Number(clave) || 0}`;
+      if (!m) return res.status(404).json({ ok: false, mensaje: "Ese bien de mudanza ya no existe. Recarga la página." });
+      if (m.no_inventario === nuevo) return res.json({ ok: true });
+      await sql`UPDATE mudanza_inventario SET no_inventario = ${nuevo} WHERE id = ${Number(clave)}`;
+      antes = m.no_inventario;
+    }
+    await cambio(persona, tipo === "b" ? "inventario" : tipo === "t" ? "inv_tel" : "inv_mud", { antes, nuevo, persona_nombre: p?.nombre }, req.usuario.usuario);
+    res.json({ ok: true });
+  } catch (e) { fallo(res, e, "No se pudo cambiar el No. de inventario."); }
 });
 
 // Marcar / desmarcar un No. de inventario como correcto
