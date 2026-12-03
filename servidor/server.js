@@ -30,7 +30,7 @@ app.disable("x-powered-by");
 app.set("trust proxy", 1);
 // las fotos capturadas desde el celular llegan en un cuerpo grande; lo demás, pequeño
 const jsonChico = express.json({ limit: "100kb" }), jsonFotos = express.json({ limit: "15mb" });
-app.use((req, res, next) => (/^\/api\/(bienes\/[^/]+\/fotos|mudanza|resguardos\/\d+\/foto|resguardos\/bien|nuevo)$/.test(req.path) ? jsonFotos : jsonChico)(req, res, next));
+app.use((req, res, next) => (/^\/api\/(bienes\/[^/]+\/fotos|mudanza|mudanza\/\d+\/foto\/\w+|resguardos\/\d+\/foto|resguardos\/bien|nuevo)$/.test(req.path) ? jsonFotos : jsonChico)(req, res, next));
 app.use((req, res, next) => { res.set("Cache-Control", "no-store"); next(); });
 
 // Fotos tomadas en el sistema para los bienes que no tenían (3 por bien): el archivo vive en Drive, aquí solo su id
@@ -715,6 +715,9 @@ sql`CREATE TABLE IF NOT EXISTS mudanza_inventario (
   foto_frente TEXT NOT NULL, foto_lado TEXT NOT NULL, foto_etiqueta TEXT NOT NULL, quien TEXT NOT NULL, cuando TIMESTAMPTZ NOT NULL DEFAULT now())`
   .catch(e => console.error("No se pudo preparar mudanza_inventario:", e.message));
 sql`ALTER TABLE mudanza_inventario ADD COLUMN IF NOT EXISTS unidad TEXT`.catch(e => console.error("mudanza unidad:", e.message));
+// Las fotos son opcionales al capturar: se pueden agregar después desde la tarjeta
+sql`ALTER TABLE mudanza_inventario ALTER COLUMN foto_frente DROP NOT NULL, ALTER COLUMN foto_lado DROP NOT NULL, ALTER COLUMN foto_etiqueta DROP NOT NULL`.catch(e => console.error("mudanza fotos opcionales:", e.message));
+const fotoMudanza = (v) => { const m = /^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/.exec(String(v ?? "")), b = m ? Buffer.from(m[1], "base64") : null; return b && b.length >= 2000 && b.length <= 4 * 1024 * 1024 && b[0] === 0xff && b[1] === 0xd8 ? b : null; };
 sql`ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS unidad TEXT`.catch(e => console.error("usuarios unidad:", e.message));
 const FOTOS_MUDANZA = { frente: "foto_frente", lado: "foto_lado", etiqueta: "foto_etiqueta" };
 // Unidades presupuestales (cada una tiene su usuario de rol "mudanza", que solo ve y captura las suyas)
@@ -732,9 +735,9 @@ app.get("/api/mudanza", sesion, async (req, res) => {
   if (!accesoMudanza(req, res)) return;
   try {
     const u = req.soloMudanza ? req.usuario.unidad : null;
-    const filas = await sql`SELECT id, no_inventario, descripcion, serie, persona, cargo, unidad, quien, to_char(cuando, 'YYYY-MM-DD HH24:MI') AS cuando FROM mudanza_inventario WHERE (${u}::text IS NULL OR unidad = ${u}) ORDER BY id DESC`;
+    const filas = await sql`SELECT id, no_inventario, descripcion, serie, persona, cargo, unidad, quien, to_char(cuando, 'YYYY-MM-DD HH24:MI') AS cuando, foto_frente IS NOT NULL AS f_frente, foto_lado IS NOT NULL AS f_lado, foto_etiqueta IS NOT NULL AS f_etiqueta FROM mudanza_inventario WHERE (${u}::text IS NULL OR unidad = ${u}) ORDER BY id DESC`;
     const tf = jwt.sign(u ? { proposito: "mudanza-fotos", unidad: u } : { proposito: "fotos" }, SECRETO, { expiresIn: "8h" });
-    res.json({ ok: true, propia: u, unidades: u ? { [u]: UNIDADES[u] } : UNIDADES, registros: filas.map(f => ({ ...f, fotos: Object.fromEntries(Object.keys(FOTOS_MUDANZA).map(k => [k, `api/mudanza/${f.id}/foto/${k}?t=${tf}`])) })) });
+    res.json({ ok: true, propia: u, unidades: u ? { [u]: UNIDADES[u] } : UNIDADES, registros: filas.map(({ f_frente, f_lado, f_etiqueta, ...f }) => { const hay = { frente: f_frente, lado: f_lado, etiqueta: f_etiqueta }; return { ...f, fotos: Object.fromEntries(Object.keys(FOTOS_MUDANZA).filter(k => hay[k]).map(k => [k, `api/mudanza/${f.id}/foto/${k}?t=${tf}`])) }; }) });
   } catch (e) { fallo(res, e, "No se pudo cargar el inventario."); }
 });
 
@@ -748,11 +751,13 @@ app.post("/api/mudanza", sesion, async (req, res) => {
     if (!inv || !descripcion || !persona || !cargo) return res.status(400).json({ ok: false, mensaje: "Faltan datos: No. de inventario, descripción, persona y cargo son obligatorios." });
     const bytes = {};
     for (const k of Object.keys(FOTOS_MUDANZA)) {
-      const m = /^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/.exec(String(req.body?.fotos?.[k] ?? "")), b = m ? Buffer.from(m[1], "base64") : null;
-      if (!b || b.length < 2000 || b.length > 4 * 1024 * 1024 || b[0] !== 0xff || b[1] !== 0xd8) return res.status(400).json({ ok: false, mensaje: `La foto de ${k === "lado" ? "lado" : k} falta o no es válida. Vuelve a tomarla.` });
+      if (!req.body?.fotos?.[k]) continue;   // sin foto: se agrega después
+      const b = fotoMudanza(req.body.fotos[k]);
+      if (!b) return res.status(400).json({ ok: false, mensaje: `La foto de ${k} no es válida. Vuelve a tomarla.` });
       bytes[k] = b;
     }
-    const [idF, idL, idE] = await subirFotosDrive([bytes.frente, bytes.lado, bytes.etiqueta]);
+    const llevan = Object.keys(bytes), ids = llevan.length ? await subirFotosDrive(llevan.map(k => bytes[k])) : [];
+    const id = (k) => { const i = llevan.indexOf(k); return i < 0 ? null : ids[i]; }, idF = id("frente"), idL = id("lado"), idE = id("etiqueta");
     const [r] = await sql`INSERT INTO mudanza_inventario (no_inventario, descripcion, serie, persona, cargo, foto_frente, foto_lado, foto_etiqueta, quien, unidad)
       VALUES (${inv}, ${descripcion}, ${serie}, ${persona}, ${cargo}, ${idF}, ${idL}, ${idE}, ${req.usuario.usuario || "—"}, ${unidad}) RETURNING id`;
     res.json({ ok: true, id: r.id });
@@ -765,6 +770,23 @@ app.delete("/api/mudanza/:id", sesion, async (req, res) => {
   catch (e) { fallo(res, e, "No se pudo borrar el registro."); }
 });
 
+// Agregar (o cambiar) una foto de un bien ya capturado
+app.post("/api/mudanza/:id/foto/:tipo", sesion, async (req, res) => {
+  if (!accesoMudanza(req, res)) return;
+  const col = FOTOS_MUDANZA[req.params.tipo]; if (!col) return res.status(404).json({ ok: false, mensaje: "Tipo de foto desconocido." });
+  try {
+    const id = Number(req.params.id) || 0, u = req.soloMudanza ? req.usuario.unidad : null, b = fotoMudanza(req.body?.foto);
+    if (!b) return res.status(400).json({ ok: false, mensaje: "La foto no es válida. Vuelve a tomarla." });
+    const [ya] = await sql`SELECT 1 FROM mudanza_inventario WHERE id = ${id} AND (${u}::text IS NULL OR unidad = ${u})`;
+    if (!ya) return res.status(404).json({ ok: false, mensaje: "El registro ya no existe. Recarga la página." });
+    const [fid] = await subirFotosDrive([b]);
+    if (col === "foto_frente") await sql`UPDATE mudanza_inventario SET foto_frente = ${fid} WHERE id = ${id}`;
+    else if (col === "foto_lado") await sql`UPDATE mudanza_inventario SET foto_lado = ${fid} WHERE id = ${id}`;
+    else await sql`UPDATE mudanza_inventario SET foto_etiqueta = ${fid} WHERE id = ${id}`;
+    res.json({ ok: true });
+  } catch (e) { fallo(res, e, "No se pudo guardar la foto."); }
+});
+
 app.get("/api/mudanza/:id/foto/:tipo", async (req, res) => {
   let u = null;
   try { const t = jwt.verify(String(req.query.t || ""), SECRETO); if (t.proposito === "mudanza-fotos" && t.unidad) u = t.unidad; else if (t.proposito !== "fotos") throw 0; } catch (e) { return res.status(401).end(); }
@@ -774,7 +796,7 @@ app.get("/api/mudanza/:id/foto/:tipo", async (req, res) => {
     const [f] = col === "foto_frente" ? await sql`SELECT foto_frente AS img FROM mudanza_inventario WHERE id = ${id} AND (${u}::text IS NULL OR unidad = ${u})`
       : col === "foto_lado" ? await sql`SELECT foto_lado AS img FROM mudanza_inventario WHERE id = ${id} AND (${u}::text IS NULL OR unidad = ${u})`
       : await sql`SELECT foto_etiqueta AS img FROM mudanza_inventario WHERE id = ${id} AND (${u}::text IS NULL OR unidad = ${u})`;
-    if (!f) return res.status(404).end();
+    if (!f || !f.img) return res.status(404).end();
     res.set("Cache-Control", "private, max-age=86400").redirect(302, urlDrive(f.img));
   } catch (e) { fallo(res, e, "No se pudo cargar la foto."); }
 });

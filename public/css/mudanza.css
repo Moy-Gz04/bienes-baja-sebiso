@@ -49,3 +49,14 @@
 .mu-grupo small{ margin-left:auto; font-size:11px; font-weight:700; color:var(--txt2); }
 .mu-lista{ align-items:stretch; }
 .mu-card p.d{ display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
+/* Fotos pendientes: se agregan después desde la tarjeta */
+.mu-falta{ display:flex; flex-direction:column; align-items:center; justify-content:center; gap:1px; width:40px; height:40px; padding:0; border:1.5px dashed #C9A27E; border-radius:6px; background:#FBF5EE; color:#8A5A2E; font:700 7px 'Montserrat',sans-serif; text-transform:uppercase; cursor:pointer; }
+.mu-falta .bi{ font-size:14px; }
+.mu-falta:hover{ background:#F3E6D6; border-style:solid; }
+.mu-falta.subiendo{ opacity:.6; cursor:progress; }
+.mu-falta.subiendo .bi{ animation:muGira 1s linear infinite; }
+@keyframes muGira{ to{ transform:rotate(360deg); } }
+.mu-card.sin-fotos{ border-color:#E2C9AE; }
+#muResumen .mu-k-sinf{ padding:2px 10px; border-radius:9px; text-align:left; border:1.5px solid #E2C9AE; background:#FBF5EE; color:#8A5A2E; font:inherit; cursor:pointer; }
+#muResumen .mu-k-sinf.on{ background:#8A5A2E; border-color:#8A5A2E; color:#fff; }
+#muResumen .mu-k-sinf.on b{ color:#fff; }
