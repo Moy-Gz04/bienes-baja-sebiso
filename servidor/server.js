@@ -89,7 +89,7 @@ sql`ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS rol TEXT NOT NULL DEFAULT 'com
 
 const fallo = (res, e, mensaje) => { console.error(mensaje, e); res.status(500).json({ ok: false, mensaje }); };
 
-app.get("/api/salud", (req, res) => res.json({ ok: true, roles: ["mudanza-por-unidad", "resguardos", "existencia", "monitor", "entrega"], version: "telefonos-2026-12-02" }));
+app.get("/api/salud", (req, res) => res.json({ ok: true, roles: ["mudanza-por-unidad", "resguardos", "existencia", "monitor", "entrega"], version: "mudanza-empate-2026-12-03" }));
 
 // ── Inicio de sesión (con freno a intentos repetidos por IP)
 const intentos = new Map();
@@ -463,9 +463,9 @@ app.get("/api/resguardos", sesion, async (req, res) => {
     const quitados = new Set((await sql`SELECT tipo, clave FROM resguardo_quitados`.catch(() => [])).map(q => q.tipo + ":" + q.clave));
     const porTel = new Map();
     for (const t of tels) { if (quitados.has("t:" + t.no_inventario)) continue; if (!porTel.has(t.persona_id)) porTel.set(t.persona_id, []); porTel.get(t.persona_id).push({ inv: t.no_inventario, desc: t.descripcion, marca: t.marca, modelo: t.modelo, serie: t.serie, agrupado: t.agrupado }); }
-    const muds = await sql`SELECT id, no_inventario, descripcion, serie, persona FROM mudanza_inventario ORDER BY id`.catch(() => []);
+    const muds = await sql`SELECT id, no_inventario, descripcion, serie, persona, unidad FROM mudanza_inventario ORDER BY id`.catch(() => []);
     const quienMud = emparejarMudanza(personas), porMud = new Map();
-    for (const m of muds) { if (quitados.has("m:" + m.id)) continue; const pid = quienMud(m.persona); if (!pid) continue; if (!porMud.has(pid)) porMud.set(pid, []); porMud.get(pid).push({ id: m.id, inv: m.no_inventario, desc: m.descripcion, serie: m.serie }); }
+    for (const m of muds) { if (quitados.has("m:" + m.id)) continue; const pid = quienMud(m.persona, UNIDADES[m.unidad]); if (!pid) continue; if (!porMud.has(pid)) porMud.set(pid, []); porMud.get(pid).push({ id: m.id, inv: m.no_inventario, desc: m.descripcion, serie: m.serie }); }
     const porPc = new Map();
     for (const c of pcs) { if (!porPc.has(c.persona_id)) porPc.set(c.persona_id, []); porPc.get(c.persona_id).push({ inv: c.no_inventario, desc: c.descripcion, marca: c.marca, modelo: c.modelo, serie: c.serie }); }
     const por = new Map();
