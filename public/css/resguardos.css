@@ -388,3 +388,7 @@
 .rg-d-tels .rg-b-fila > .bi{ color:#B38F00; font-size:18px; }
 .rg-d-tels .rg-b-txt b{ color:#5A4300; }
 .rg-resumen .rg-k-tel b{ color:#8A6A00; } .rg-resumen .rg-k-tel.on{ background:#FFE45C; border-color:#E8C000; }
+/* Eliminar un bien del resguardo */
+.rg-b-quitar{ flex:none; padding:5px 9px; font-size:12px; color:#A32D2D; }
+.rg-b-quitar:hover, .rg-b-quitar.on{ border-color:#A32D2D; color:#A32D2D; background:#FDF3F3; }
+.rg-b-conf{ margin:0; border-width:1px 0 0; border-radius:0 0 11px 11px; padding:10px; }

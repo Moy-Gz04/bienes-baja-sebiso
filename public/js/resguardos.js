@@ -191,7 +191,7 @@ $("rgLista").addEventListener("click", (e) => {
 ["rgBuscar", "rgFoto", "rgTipo", "rgEstado", "rgBien"].forEach(id => $(id).addEventListener("input", (e) => { if (e.target.tagName === "SELECT") e.target.classList.toggle("activo", !!e.target.value); pintar(); }));
 
 // ── Ventana de la persona: mover un No. de inventario a otra persona, cambiar la foto y registrar a alguien en una vacante
-const dlg = { id: 0, editar: false, borrar: false, mover: null, area: "", msg: "", ok: true, ocupado: false };
+const dlg = { id: 0, editar: false, borrar: false, mover: null, quitar: null, area: "", msg: "", ok: true, ocupado: false };
 const porId = (id) => PERSONAS.find(p => p.id === id);
 function indexar(p) { p.indice = norm([p.nombre, p.cargo, p.jefe, p.seccion, p.area, ...p.bienes.flatMap(b => [b.inv, b.desc, b.tipo, b.serie]), ...(p.computadoras || []).flatMap(c => [c.inv, c.serie, "computadora"]), ...(p.telefonos || []).flatMap(t => [t.inv, t.serie, t.agrupado, t.modelo, "telefono"]), ...(p.mudanza || []).flatMap(m => [m.inv, m.desc, m.serie, "mudanza"])].join(" ")); }
 function reducir(archivo) {
@@ -239,10 +239,12 @@ function pintarDlg() {
     </form>` : "";
   const bienes = p.bienes.map(b => {
     const sub = [b.desc, [b.marca, b.modelo].filter(v => v && v !== "-").join(" "), b.serie && b.serie !== "-" ? "Serie " + b.serie : ""].filter(Boolean).join(" · ");
-    const abierto = dlg.mover === b.inv;
-    return `<li class="${abierto ? "abierto" : ""}${b.ok ? " ok" : ""}"><div class="rg-b-fila"><div class="rg-b-txt"><b>${esc(b.inv)}</b>${sub ? `<small>${esc(sub)}</small>` : ""}</div>
+    const abierto = dlg.mover === b.inv, quitando = dlg.quitar === b.inv;
+    return `<li class="${abierto || quitando ? "abierto" : ""}${b.ok ? " ok" : ""}"><div class="rg-b-fila"><div class="rg-b-txt"><b>${esc(b.inv)}</b>${sub ? `<small>${esc(sub)}</small>` : ""}</div>
       <button type="button" class="tv-btn rg-b-ok${b.ok ? " on" : ""}" data-ok="${esc(b.inv)}" aria-pressed="${!!b.ok}" ${dlg.ocupado ? "disabled" : ""}><i class="bi bi-check-circle${b.ok ? "-fill" : ""}"></i> ${b.ok ? "Correcto" : "Marcar correcto"}</button>
-      <button type="button" class="tv-btn rg-b-mover" data-mover="${esc(b.inv)}" aria-expanded="${abierto}"><i class="bi bi-arrow-left-right"></i> ${abierto ? "Cancelar" : "Mover"}</button></div>
+      <button type="button" class="tv-btn rg-b-mover" data-mover="${esc(b.inv)}" aria-expanded="${abierto}"><i class="bi bi-arrow-left-right"></i> ${abierto ? "Cancelar" : "Mover"}</button>
+      <button type="button" class="tv-btn rg-b-quitar${quitando ? " on" : ""}" data-quitar="${esc(b.inv)}" aria-expanded="${quitando}" title="Eliminar este bien del resguardo" aria-label="Eliminar ${esc(b.inv)} del resguardo"><i class="bi bi-trash3"></i></button></div>
+      ${quitando ? `<div class="rg-confirmar rg-b-conf" role="alert"><p><i class="bi bi-exclamation-triangle"></i> ¿Eliminar el <b>${esc(b.inv)}</b> del resguardo de ${esc(p.nombre)}?</p><div><button type="button" class="tv-btn" data-quitar="${esc(b.inv)}">Cancelar</button><button type="button" class="tv-btn rg-btn-borrar on" id="rgQuitarSi" ${dlg.ocupado ? "disabled" : ""}><i class="bi bi-trash3"></i> Sí, eliminar</button></div></div>` : ""}
       ${abierto ? `<div class="rg-mover">
         <label>Área<select id="rgMovArea">${areasOrden().map(a => `<option${a === dlg.area ? " selected" : ""}>${esc(a)}</option>`).join("")}</select></label>
         <label>Persona que lo recibe<select id="rgMovPersona">${opcionesPersonas(dlg.area, p.id)}</select></label>
@@ -272,7 +274,7 @@ function pintarDlg() {
 
 function abrirPersona(id, inv) {
   const p = porId(id); if (!p) return;
-  Object.assign(dlg, { id, editar: false, borrar: false, mover: inv && p.bienes.some(b => b.inv === inv) ? inv : null, area: p.area, msg: "", ok: true, ocupado: false });
+  Object.assign(dlg, { id, editar: false, borrar: false, quitar: null, mover: inv && p.bienes.some(b => b.inv === inv) ? inv : null, area: p.area, msg: "", ok: true, ocupado: false });
   pintarDlg();
   const d = $("rgDlg");
   if (!d.open) { d.showModal(); document.documentElement.classList.add("con-ventana"); }
@@ -336,6 +338,18 @@ async function eliminarVacante() {
   else { aviso("No se pudo guardar el cambio en este equipo. Intenta de nuevo.", false); pintarDlg(); }
 }
 
+async function quitarBien() {
+  const p = porId(dlg.id), inv = dlg.quitar; if (!p || !inv) return;
+  dlg.ocupado = true; pintarDlg();
+  const ok = await cambiar({ tipo: "quitar", ruta: "/api/resguardos/quitar", cuerpo: { persona: p.id, inv }, persona: p.id, texto: `Eliminar ${inv} del resguardo de ${p.nombre}` }, () => {
+    const i = p.bienes.findIndex(b => b.inv === inv); if (i >= 0) p.bienes.splice(i, 1);
+    p.por_actualizar = true; indexar(p); dlg.quitar = null; pintarAreas(); pintar();
+  });
+  dlg.ocupado = false;
+  aviso(ok ? `Se eliminó el ${inv} del resguardo.${sufijoRed()}` : "No se pudo guardar el cambio en este equipo. Intenta de nuevo.", ok);
+  pintarDlg();
+}
+
 async function marcarCorrecto(inv) {
   const b = porId(dlg.id).bienes.find(x => x.inv === inv); if (!b) return;
   const nuevo = !b.ok;
@@ -352,8 +366,11 @@ async function marcarCorrecto(inv) {
 $("rgDlgCuerpo").addEventListener("click", (e) => {
   const k = e.target.closest("[data-ok]"); if (k) return marcarCorrecto(k.dataset.ok);
   const m = e.target.closest("[data-mover]");
-  if (m) { dlg.mover = dlg.mover === m.dataset.mover ? null : m.dataset.mover; dlg.area = porId(dlg.id).area; aviso(""); pintarDlg(); if (dlg.mover) $("rgMovPersona").focus(); return; }
+  if (m) { dlg.quitar = null; dlg.mover = dlg.mover === m.dataset.mover ? null : m.dataset.mover; dlg.area = porId(dlg.id).area; aviso(""); pintarDlg(); if (dlg.mover) $("rgMovPersona").focus(); return; }
   if (e.target.closest("#rgMovOk")) return mover();
+  const q = e.target.closest("[data-quitar]");
+  if (q) { dlg.quitar = dlg.quitar === q.dataset.quitar ? null : q.dataset.quitar; dlg.mover = null; aviso(""); pintarDlg(); $("rgQuitarSi")?.focus(); return; }
+  if (e.target.closest("#rgQuitarSi")) return quitarBien();
   if (e.target.closest("#rgBorrar")) { dlg.borrar = true; aviso(""); pintarDlg(); $("rgBorrarSi")?.focus(); return; }
   if (e.target.closest("#rgBorrarNo")) { dlg.borrar = false; pintarDlg(); return; }
   if (e.target.closest("#rgBorrarSi")) return eliminarVacante();

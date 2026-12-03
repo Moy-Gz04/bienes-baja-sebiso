@@ -488,6 +488,22 @@ app.post("/api/resguardos/mover", sesion, async (req, res) => {
   } catch (e) { fallo(res, e, "No se pudo mover el bien."); }
 });
 
+// Quitar un No. de inventario del resguardo de una persona (la fila completa queda en resguardo_cambios para poder recuperarla)
+app.post("/api/resguardos/quitar", sesion, async (req, res) => {
+  if (!accesoResguardos(req, res)) return;
+  try {
+    const persona = Number(req.body?.persona) || 0, inv = String(req.body?.inv ?? "").trim();
+    if (!persona || !inv) return res.status(400).json({ ok: false, mensaje: "Falta el No. de inventario." });
+    const [b] = await sql`DELETE FROM resguardo_bienes WHERE id = (SELECT id FROM resguardo_bienes WHERE persona_id = ${persona} AND no_inventario = ${inv} ORDER BY orden LIMIT 1) RETURNING *`;
+    if (!b) return res.json({ ok: true });   // ya no estaba: nada que hacer
+    const [otro] = await sql`SELECT 1 FROM resguardo_bienes WHERE no_inventario = ${inv} LIMIT 1`;
+    if (!otro) await sql`DELETE FROM resguardo_correctos WHERE no_inventario = ${inv}`;
+    const [p] = await sql`SELECT nombre FROM resguardo_personas WHERE id = ${persona}`;
+    await cambio(persona, "quita", { inv, de: persona, de_nombre: p?.nombre, bien: b }, req.usuario.usuario);
+    res.json({ ok: true });
+  } catch (e) { fallo(res, e, "No se pudo eliminar el bien."); }
+});
+
 // Marcar / desmarcar un No. de inventario como correcto
 app.post("/api/resguardos/correcto", sesion, async (req, res) => {
   if (!accesoResguardos(req, res)) return;
