@@ -93,15 +93,16 @@ function pintar() {
   const lista = REGISTROS.filter(r => { if (soloSinFoto && !faltan(r)) return false; const i = norm([r.no_inventario, r.descripcion, r.serie, r.persona, r.cargo, r.unidad].join(" ")); return q.every(t => i.includes(t)); });
   const sinF = REGISTROS.filter(faltan).length;
   $("muResumen").innerHTML = `<div><b>${REGISTROS.length}</b>capturados</div><div><b>${new Set(REGISTROS.map(r => norm(r.persona))).size}</b>personas</div>${sinF ? `<button type="button" class="mu-k-sinf${soloSinFoto ? " on" : ""}" id="muSinFoto" aria-pressed="${soloSinFoto}"><b>${sinF}</b>sin fotos</button>` : ""}`;
-  const grupos = new Map();
+  const FALTAN = "~faltan", grupos = new Map([[FALTAN, []]]);   // los que no tienen todas sus fotos van hasta arriba
   [...lista].sort((a, b) => String(a.unidad || "").localeCompare(String(b.unidad || ""), "es", { numeric: true }) || String(a.no_inventario).localeCompare(String(b.no_inventario), "es", { numeric: true }))
-    .forEach(r => { const k = r.unidad || ""; if (!grupos.has(k)) grupos.set(k, []); grupos.get(k).push(r); });
+    .forEach(r => { const k = faltan(r) ? FALTAN : r.unidad || ""; if (!grupos.has(k)) grupos.set(k, []); grupos.get(k).push(r); });
   const tarjeta = r => `<article class="mu-card${faltan(r) ? " sin-fotos" : ""}">
-    <h3>${esc(r.no_inventario)}</h3><p class="d" title="${esc(r.descripcion)}">${esc(r.descripcion)}</p><p>Serie: ${esc(r.serie || "S/S")}</p>
+    <h3>${esc(r.no_inventario)}${faltan(r) && r.unidad && !$("muUnidadW").hidden ? `<small>UP ${esc(r.unidad)}</small>` : ""}</h3><p class="d" title="${esc(r.descripcion)}">${esc(r.descripcion)}</p><p>Serie: ${esc(r.serie || "S/S")}</p>
     <p><i class="bi bi-person"></i> ${esc(r.persona)} · ${esc(r.cargo)}</p>
     <div class="mu-fotos">${["frente", "lado", "etiqueta"].map(k => r.fotos[k] ? `<img src="${esc(r.fotos[k])}" alt="Foto ${k}" loading="lazy" data-ver="${esc(r.fotos[k])}">` : `<button type="button" class="mu-falta" data-subir="${r.id}" data-k="${k}" title="Agregar ${ROT[k].toLowerCase()}" aria-label="Agregar ${ROT[k].toLowerCase()} del ${esc(r.no_inventario)}"><i class="bi bi-camera"></i><span>${k}</span></button>`).join("")}</div>
     <div class="mu-pie"><span>${esc(r.quien)} · ${esc(r.cuando)}</span><button type="button" class="mu-borrar" data-id="${r.id}">Borrar</button></div></article>`;
-  $("muLista").innerHTML = lista.length ? [...grupos].map(([up, rs]) => `<h2 class="mu-grupo">${up ? "UP " + esc(up) + (UNIDADES[up] ? ` <span>${esc(typeof UNIDADES[up] === "string" ? UNIDADES[up] : UNIDADES[up].nombre || "")}</span>` : "") : "Sin UP"}<small>${rs.length} bien${rs.length === 1 ? "" : "es"}</small></h2>${rs.map(tarjeta).join("")}`).join("")
+  if (!grupos.get(FALTAN).length) grupos.delete(FALTAN);
+  $("muLista").innerHTML = lista.length ? [...grupos].map(([up, rs]) => `<h2 class="mu-grupo${up === FALTAN ? " mu-grupo-faltan" : ""}">${up === FALTAN ? '<i class="bi bi-camera"></i> Faltan fotos' : up ? "UP " + esc(up) + (UNIDADES[up] ? ` <span>${esc(typeof UNIDADES[up] === "string" ? UNIDADES[up] : UNIDADES[up].nombre || "")}</span>` : "") : "Sin UP"}<small>${rs.length} bien${rs.length === 1 ? "" : "es"}</small></h2>${rs.map(tarjeta).join("")}`).join("")
     : `<p class="mu-vacio">${REGISTROS.length ? "Nada coincide con la búsqueda." : "Todavía no hay bienes capturados."}</p>`;
 }
 $("muBuscar").addEventListener("input", pintar);

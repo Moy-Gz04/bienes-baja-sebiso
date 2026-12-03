@@ -60,3 +60,4 @@
 #muResumen .mu-k-sinf{ padding:2px 10px; border-radius:9px; text-align:left; border:1.5px solid #E2C9AE; background:#FBF5EE; color:#8A5A2E; font:inherit; cursor:pointer; }
 #muResumen .mu-k-sinf.on{ background:#8A5A2E; border-color:#8A5A2E; color:#fff; }
 #muResumen .mu-k-sinf.on b{ color:#fff; }
+.mu-grupo.mu-grupo-faltan{ border-left-color:#8A5A2E; background:#FBF5EE; color:#5C3A1E; }
