@@ -415,3 +415,19 @@
 .rg-inv input:focus{ outline:0; border-color:var(--g); box-shadow:0 0 0 3px rgba(95,33,50,.1); }
 .rg-inv .tv-btn{ white-space:nowrap; padding:7px 12px; font-size:12px; }
 @media (max-width:520px){ .rg-dlg form.rg-inv{ grid-template-columns:1fr 1fr; } .rg-inv label{ grid-column:1 / -1; } }
+
+/* ===== Cambiar color de un bien (2026-12-08) ===== */
+.rg-resumen .rg-k-ok b{ color:#1E6B3F; } .rg-resumen .rg-k-ok.on{ background:#D7F0DF; border-color:#7CC096; }
+.rg-d-bienes > li.pc{ border-color:#9CC2F5; background:#F1F7FF; }
+.rg-d-bienes > li.pc .rg-b-txt b{ color:#0B4FA8; }
+.rg-d-bienes > li.tel{ border-color:#E8C000; background:#FFF6BF; }
+.rg-d-bienes > li.mud{ border-color:#C9A27E; background:#F5EBDF; }
+.rg-d-bienes > li.ok{ border-color:#2E7D4F; background:#EAF6EE; }
+.rg-d-bienes > li:not(.ok):not(.pc):not(.tel):not(.mud){ background:#fff; }
+.rg-punto{ display:inline-block; width:11px; height:11px; border-radius:50%; vertical-align:-1px; border:1px solid rgba(0,0,0,.18); }
+.rg-punto.c-verde{ background:#2E9E5B; } .rg-punto.c-azul{ background:#1D5FBF; } .rg-punto.c-amarillo{ background:#FFD400; }
+.rg-punto.c-cafe{ background:#8B5A2B; } .rg-punto.c-gris{ background:#fff; border-color:#9a9a9a; }
+.tv-btn.rg-b-color{ gap:5px; }
+.rg-paleta{ display:flex; flex-wrap:wrap; gap:6px; padding:0 12px 10px; }
+.rg-paleta .tv-btn{ font-size:12px; padding:5px 10px; gap:6px; }
+.rg-paleta .tv-btn.on{ outline:2px solid #691C32; outline-offset:1px; }

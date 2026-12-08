@@ -429,6 +429,9 @@ sql`CREATE TABLE IF NOT EXISTS resguardo_compu_pdfs (persona_id INT PRIMARY KEY,
 sql`CREATE TABLE IF NOT EXISTS resguardo_telefonos (no_inventario TEXT PRIMARY KEY, persona_id INT NOT NULL, descripcion TEXT, marca TEXT, modelo TEXT, serie TEXT, agrupado TEXT)`.catch(e => console.error("resguardo_telefonos:", e.message));
 // Teléfonos y cafés de mudanza quitados de un resguardo: no se borra su origen (Excel de teléfonos / captura de mudanza), solo se ocultan aquí
 sql`CREATE TABLE IF NOT EXISTS resguardo_quitados (tipo TEXT NOT NULL, clave TEXT NOT NULL, persona_id INT, datos JSONB, quien TEXT, cuando TIMESTAMPTZ NOT NULL DEFAULT now(), PRIMARY KEY (tipo, clave))`.catch(e => console.error("resguardo_quitados:", e.message));
+// Color elegido a mano para un bien (manda sobre el color automático). clave = b:inv · c:inv · t:inv · m:id de mudanza
+sql`CREATE TABLE IF NOT EXISTS resguardo_colores (clave TEXT PRIMARY KEY, color TEXT NOT NULL, quien TEXT, cuando TIMESTAMPTZ NOT NULL DEFAULT now())`.catch(e => console.error("resguardo_colores:", e.message));
+const COLORES_BIEN = ["verde", "azul", "amarillo", "cafe", "gris"];
 sql`CREATE TABLE IF NOT EXISTS resguardo_ops (op_id TEXT PRIMARY KEY, cuando TIMESTAMPTZ NOT NULL DEFAULT now())`.catch(e => console.error("resguardo_ops:", e.message));
 app.use("/api/resguardos", async (req, res, next) => {
   const op = req.method === "POST" ? String(req.body?.opId ?? "").slice(0, 80) : "";
@@ -453,7 +456,7 @@ app.get("/api/resguardos", sesion, async (req, res) => {
   if (!accesoResguardos(req, res)) return;
   try {
     const personas = await sql`SELECT p.id, p.orden, p.area, p.area_orden, p.seccion, p.nombre, p.vacante, p.cargo, p.jefe, p.foto_v, (p.foto_drive_id IS NOT NULL) AS tiene_foto, (d.pdf_drive_id IS NOT NULL) AS tiene_pdf, EXISTS (SELECT 1 FROM resguardo_compu_pdfs k WHERE k.persona_id = p.id) AS tiene_pdf_pc,
-      EXISTS (SELECT 1 FROM resguardo_cambios c WHERE c.persona_id = p.id AND c.tipo NOT IN ('foto', 'alta_vacante', 'quita_tel', 'quita_mud', 'inv_tel', 'inv_mud') AND c.cuando > COALESCE(d.cuando, 'epoch')) AS por_actualizar
+      EXISTS (SELECT 1 FROM resguardo_cambios c WHERE c.persona_id = p.id AND c.tipo NOT IN ('foto', 'color', 'alta_vacante', 'quita_tel', 'quita_mud', 'inv_tel', 'inv_mud') AND c.cuando > COALESCE(d.cuando, 'epoch')) AS por_actualizar
       FROM resguardo_personas p LEFT JOIN resguardo_pdfs d ON d.persona_id = p.id ORDER BY p.orden`;
     const bienes = await sql`SELECT b.persona_id, b.no_inventario, b.tipo, b.modelo, b.descripcion, b.serie, b.observaciones, b.marca, b.caracteristicas, b.nuevo, COALESCE(cardinality(b.foto_ids), 0) AS nfotos, (c.no_inventario IS NOT NULL) AS correcto
       FROM resguardo_bienes b LEFT JOIN resguardo_correctos c ON c.no_inventario = b.no_inventario ORDER BY b.persona_id, b.orden`;
@@ -461,15 +464,17 @@ app.get("/api/resguardos", sesion, async (req, res) => {
     const pcs = await sql`SELECT persona_id, no_inventario, descripcion, marca, modelo, serie FROM resguardo_computadoras ORDER BY persona_id, no_inventario`;
     const tels = await sql`SELECT persona_id, no_inventario, descripcion, marca, modelo, serie, agrupado FROM resguardo_telefonos ORDER BY persona_id, no_inventario`.catch(() => []);
     const quitados = new Set((await sql`SELECT tipo, clave FROM resguardo_quitados`.catch(() => [])).map(q => q.tipo + ":" + q.clave));
+    const colores = new Map((await sql`SELECT clave, color FROM resguardo_colores`.catch(() => [])).map(c => [c.clave, c.color]));
+    const conColor = (k, o) => (colores.has(k) ? { ...o, color: colores.get(k) } : o);
     const porTel = new Map();
-    for (const t of tels) { if (quitados.has("t:" + t.no_inventario)) continue; if (!porTel.has(t.persona_id)) porTel.set(t.persona_id, []); porTel.get(t.persona_id).push({ inv: t.no_inventario, desc: t.descripcion, marca: t.marca, modelo: t.modelo, serie: t.serie, agrupado: t.agrupado }); }
+    for (const t of tels) { if (quitados.has("t:" + t.no_inventario)) continue; if (!porTel.has(t.persona_id)) porTel.set(t.persona_id, []); porTel.get(t.persona_id).push(conColor("t:" + t.no_inventario, { inv: t.no_inventario, desc: t.descripcion, marca: t.marca, modelo: t.modelo, serie: t.serie, agrupado: t.agrupado })); }
     const muds = await sql`SELECT id, no_inventario, descripcion, serie, persona, unidad FROM mudanza_inventario ORDER BY id`.catch(() => []);
     const quienMud = emparejarMudanza(personas), porMud = new Map();
-    for (const m of muds) { if (quitados.has("m:" + m.id)) continue; const pid = quienMud(m.persona, UNIDADES[m.unidad]); if (!pid) continue; if (!porMud.has(pid)) porMud.set(pid, []); porMud.get(pid).push({ id: m.id, inv: m.no_inventario, desc: m.descripcion, serie: m.serie }); }
+    for (const m of muds) { if (quitados.has("m:" + m.id)) continue; const pid = quienMud(m.persona, UNIDADES[m.unidad]); if (!pid) continue; if (!porMud.has(pid)) porMud.set(pid, []); porMud.get(pid).push(conColor("m:" + m.id, { id: m.id, inv: m.no_inventario, desc: m.descripcion, serie: m.serie })); }
     const porPc = new Map();
-    for (const c of pcs) { if (!porPc.has(c.persona_id)) porPc.set(c.persona_id, []); porPc.get(c.persona_id).push({ inv: c.no_inventario, desc: c.descripcion, marca: c.marca, modelo: c.modelo, serie: c.serie }); }
+    for (const c of pcs) { if (!porPc.has(c.persona_id)) porPc.set(c.persona_id, []); porPc.get(c.persona_id).push(conColor("c:" + c.no_inventario, { inv: c.no_inventario, desc: c.descripcion, marca: c.marca, modelo: c.modelo, serie: c.serie })); }
     const por = new Map();
-    for (const b of bienes) { if (!por.has(b.persona_id)) por.set(b.persona_id, []); por.get(b.persona_id).push({ inv: b.no_inventario, ok: b.correcto, tipo: b.tipo, modelo: b.modelo, desc: b.descripcion, serie: b.serie, obs: b.observaciones, marca: b.marca, carac: b.caracteristicas, ...(b.nuevo ? { nuevo: true, fotos: Array.from({ length: b.nfotos }, (_, i) => `api/resguardos/bien-foto/${encodeURIComponent(b.no_inventario)}/${i}?t=${tf}`) } : {}) }); }
+    for (const b of bienes) { if (!por.has(b.persona_id)) por.set(b.persona_id, []); por.get(b.persona_id).push(conColor("b:" + b.no_inventario, { inv: b.no_inventario, ok: b.correcto, tipo: b.tipo, modelo: b.modelo, desc: b.descripcion, serie: b.serie, obs: b.observaciones, marca: b.marca, carac: b.caracteristicas, ...(b.nuevo ? { nuevo: true, fotos: Array.from({ length: b.nfotos }, (_, i) => `api/resguardos/bien-foto/${encodeURIComponent(b.no_inventario)}/${i}?t=${tf}`) } : {}) })); }
     res.json({ ok: true, personas: personas.map(({ tiene_foto, tiene_pdf, tiene_pdf_pc, foto_v, ...p }) => ({ ...p, resguardo: tiene_pdf ? `api/resguardos/${p.id}/pdf?t=${tr}` : null, resguardo_pc: tiene_pdf_pc ? `api/resguardos/${p.id}/pdf-computo?t=${tr}` : null, computadoras: porPc.get(p.id) || [], telefonos: porTel.get(p.id) || [], mudanza: porMud.get(p.id) || [], foto: tiene_foto ? `api/resguardos/${p.id}/foto?t=${tf}&v=${foto_v}` : null, bienes: por.get(p.id) || [] })) });
   } catch (e) { fallo(res, e, "No se pudieron cargar los resguardos."); }
 });
@@ -533,6 +538,7 @@ app.post("/api/resguardos/inventario", sesion, async (req, res) => {
       if (!b) return res.status(404).json({ ok: false, mensaje: "Ese bien ya no está con esta persona. Recarga la página." });
       const [otro] = await sql`SELECT 1 FROM resguardo_bienes WHERE no_inventario = ${clave} LIMIT 1`;
       if (!otro) await sql`UPDATE resguardo_correctos SET no_inventario = ${nuevo} WHERE no_inventario = ${clave} AND NOT EXISTS (SELECT 1 FROM resguardo_correctos WHERE no_inventario = ${nuevo})`;
+      if (!otro) await sql`UPDATE resguardo_colores SET clave = ${"b:" + nuevo} WHERE clave = ${"b:" + clave}`.catch(() => {});
       antes = clave;
     } else if (tipo === "t") {
       if (nuevo === clave) return res.json({ ok: true });
@@ -540,6 +546,7 @@ app.post("/api/resguardos/inventario", sesion, async (req, res) => {
       if (ya) return res.status(409).json({ ok: false, mensaje: `Ya hay un teléfono con el ${nuevo}.` });
       const [t] = await sql`UPDATE resguardo_telefonos SET no_inventario = ${nuevo} WHERE no_inventario = ${clave} RETURNING 1`;
       if (!t) return res.status(404).json({ ok: false, mensaje: "Ese teléfono ya no existe. Recarga la página." });
+      await sql`UPDATE resguardo_colores SET clave = ${"t:" + nuevo} WHERE clave = ${"t:" + clave}`.catch(() => {});
       antes = clave;
     } else {
       const [m] = await sql`SELECT no_inventario FROM mudanza_inventario WHERE id = ${Number(clave) || 0}`;
@@ -554,6 +561,19 @@ app.post("/api/resguardos/inventario", sesion, async (req, res) => {
 });
 
 // Marcar / desmarcar un No. de inventario como correcto
+// Cambiar el color de un bien a mano ("" = regresar al color automático)
+app.post("/api/resguardos/color", sesion, async (req, res) => {
+  if (!accesoResguardos(req, res)) return;
+  try {
+    const clave = String(req.body?.clave ?? "").trim(), color = String(req.body?.color ?? "").trim(), persona = Number(req.body?.persona) || 0;
+    if (!/^[bctm]:.+/.test(clave) || (color && !COLORES_BIEN.includes(color))) return res.status(400).json({ ok: false, mensaje: "Color no válido." });
+    if (color) await sql`INSERT INTO resguardo_colores (clave, color, quien) VALUES (${clave}, ${color}, ${req.usuario.usuario}) ON CONFLICT (clave) DO UPDATE SET color = EXCLUDED.color, quien = EXCLUDED.quien, cuando = now()`;
+    else await sql`DELETE FROM resguardo_colores WHERE clave = ${clave}`;
+    if (persona) await cambio(persona, "color", { clave, color: color || "automático" }, req.usuario.usuario).catch(() => {});
+    res.json({ ok: true, color });
+  } catch (e) { fallo(res, e, "No se pudo guardar el color."); }
+});
+
 app.post("/api/resguardos/correcto", sesion, async (req, res) => {
   if (!accesoResguardos(req, res)) return;
   try {

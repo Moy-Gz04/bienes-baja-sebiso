@@ -7,34 +7,43 @@ const iniciales = (n) => n.split(/\s+/).filter(w => /^\p{L}/u.test(w) && w.lengt
 const confirmada = (p) => p.bienes.length > 0 && p.bienes.every(b => b.ok);
 const conteo = (ps) => { const c = ps.filter(p => p.bienes.length), ok = c.filter(confirmada).length; return { ok, falta: c.length - ok, bOk: c.reduce((a, p) => a + p.bienes.filter(b => b.ok).length, 0), bFalta: c.reduce((a, p) => a + p.bienes.filter(b => !b.ok).length, 0) }; };
 const textoConteo = (k) => `<b class="rg-c-ok"><i class="bi bi-check-circle-fill"></i> ${k.ok} confirmados</b> · <b class="rg-c-falta"><i class="bi bi-hourglass-split"></i> ${k.falta} por confirmar</b> <small>(bienes: ${k.bOk} correctos · ${k.bFalta} por confirmar)</small>`;
-const nCafe = (p) => (p.mudanza || []).length + p.bienes.filter(b => b.nuevo).length;
-const nPc = (p) => (p.computadoras || []).length;
-const nTel = (p) => (p.telefonos || []).length;
+// Color de cada bien: el elegido a mano (x.color) manda; si no, el automático según su origen
+const COLOR_AUTO = { b: (b) => (b.nuevo ? "cafe" : b.ok ? "verde" : "gris"), c: () => "azul", t: () => "amarillo", m: () => "cafe" };
+const colorDe = (tipo, x) => x.color || COLOR_AUTO[tipo](x);
+const CLASE_COLOR = { verde: "ok", azul: "pc", amarillo: "tel", cafe: "mud", gris: "" };
+const COLORES = [["verde", "Verde"], ["azul", "Azul"], ["amarillo", "Amarillo"], ["cafe", "Café"], ["gris", "Sin color"]];
+const FILTRO_COLOR = { verde: "verde", pc: "azul", tel: "amarillo", mud: "cafe" };
+const itemsDe = (p) => [...p.bienes.map(x => ["b", x]), ...(p.computadoras || []).map(x => ["c", x]), ...(p.telefonos || []).map(x => ["t", x]), ...(p.mudanza || []).map(x => ["m", x])];
+const nColor = (p, c) => itemsDe(p).filter(([k, x]) => colorDe(k, x) === c).length;
+const nCafe = (p) => nColor(p, "cafe");
+const nPc = (p) => nColor(p, "azul");
+const nTel = (p) => nColor(p, "amarillo");
+const nTelLista = (p) => (p.telefonos || []).length;
 const telTxt = (t) => [t.desc, t.marca, t.modelo, t.serie && "Serie " + t.serie, t.agrupado && "Agrupado " + t.agrupado].filter(Boolean).join(" · ");
 const VISIBLES = 6;   // bienes que se ven sin abrir la tarjeta
 
 function filtrados() {
   const q = norm($("rgBuscar").value).split(/\s+/).filter(Boolean), foto = $("rgFoto").value, tipo = $("rgTipo").value, conf = $("rgEstado").value, bien = $("rgBien").value;
-  return PERSONAS.filter(p => (!bien || (bien === "pc" ? nPc(p) : bien === "tel" ? nTel(p) : nCafe(p))) && (!estado.area || p.area === estado.area) && (!conf || (conf === "ok" ? confirmada(p) : p.bienes.length > 0 && !confirmada(p))) && (!foto || (foto === "si") === !!p.foto) && (!tipo || (tipo === "v") === p.vacante) && q.every(t => p.indice.includes(t)));
+  return PERSONAS.filter(p => (!bien || nColor(p, FILTRO_COLOR[bien])) && (!estado.area || p.area === estado.area) && (!conf || (conf === "ok" ? confirmada(p) : p.bienes.length > 0 && !confirmada(p))) && (!foto || (foto === "si") === !!p.foto) && (!tipo || (tipo === "v") === p.vacante) && q.every(t => p.indice.includes(t)));
 }
 
 function tarjeta(p) {
-  const abierta = estado.abiertos.has(p.id), n = p.bienes.length, npc = (p.computadoras || []).length + (p.mudanza || []).length + nTel(p), fl = $("rgBien").value, total = fl === "pc" ? nPc(p) : fl === "tel" ? nTel(p) : fl === "mud" ? nCafe(p) : n + npc;
+  const abierta = estado.abiertos.has(p.id), n = p.bienes.length, npc = (p.computadoras || []).length + (p.mudanza || []).length + nTelLista(p), fl = $("rgBien").value, total = fl ? nColor(p, FILTRO_COLOR[fl]) : n + npc;
   const avatar = p.foto ? `<img src="${esc(p.foto)}" alt="Foto de ${esc(p.nombre)}" loading="lazy">` : `<span class="rg-ini${p.vacante ? " vac" : ""}">${p.vacante ? '<i class="bi bi-person-dash"></i>' : esc(iniciales(p.nombre))}</span>`;
   const detalle = (b) => [b.desc, b.carac].filter(Boolean).join(" — ");
-  const filtro = $("rgBien").value;
-  const chips = p.bienes.filter(b => !filtro || (filtro === "mud" && b.nuevo)).map(b => `<li data-inv="${esc(b.inv)}" data-k="b:${esc(b.inv)}"${b.nuevo ? ' class="mud"' : b.ok ? ' class="ok"' : ""}${detalle(b) ? ` title="${esc(detalle(b))}"` : ""}>${b.nuevo ? '<i class="bi bi-stars"></i> ' : ""}${esc(b.inv)}${b.fotos?.length ? ` <a class="rg-chip-foto" href="${esc(b.fotos[0])}" target="_blank" rel="noopener" title="Ver foto" aria-label="Ver foto de ${esc(b.inv)}"><i class="bi bi-camera-fill"></i></a>` : ""}${b.desc ? `<small>${esc(b.desc)}</small>` : ""}</li>`).join("");
-  const tels = filtro && filtro !== "tel" ? "" : (p.telefonos || []).map(t => `<li class="tel" data-k="t:${esc(t.inv)}" title="${esc(telTxt(t))}"><i class="bi bi-telephone-fill"></i> ${esc(t.inv)}<small>${esc(t.desc || "Teléfono")}</small></li>`).join("");
-  const pcs = filtro === "mud" || filtro === "tel" ? "" : (p.computadoras || []).map(c => `<li class="pc" data-k="c:${esc(c.inv)}" title="${esc([c.desc, c.marca, c.modelo, c.serie && "Serie " + c.serie].filter(x => x && x !== "-").join(" · "))}"><i class="bi bi-pc-display"></i> ${esc(c.inv)}<small>${esc(c.desc || "COMPUTADORA")}</small></li>`).join("");
-  const mud = filtro === "pc" || filtro === "tel" ? "" : (p.mudanza || []).map(m => `<li class="mud" data-k="m:${esc(m.id)}" title="${esc(["Inventario · Mudanza", m.desc, m.serie && m.serie !== "S/S" && "Serie " + m.serie].filter(Boolean).join(" · "))}"><i class="bi bi-truck"></i> ${esc(m.inv)}<small>${esc(m.desc || "")}</small></li>`).join("");
-  const todos = ((filtro === "pc" || filtro === "tel" ? "" : chips) + pcs + tels + mud).split("</li>").filter(Boolean).map(x => x + "</li>"), vis = abierta ? todos : todos.slice(0, VISIBLES);
+  const filtro = $("rgBien").value, pasa = (k, x) => !filtro || colorDe(k, x) === FILTRO_COLOR[filtro], cls = (k, x) => CLASE_COLOR[colorDe(k, x)];
+  const chips = p.bienes.filter(b => pasa("b", b)).map(b => `<li data-inv="${esc(b.inv)}" data-k="b:${esc(b.inv)}"${cls("b", b) ? ` class="${cls("b", b)}"` : ""}${detalle(b) ? ` title="${esc(detalle(b))}"` : ""}>${b.nuevo ? '<i class="bi bi-stars"></i> ' : ""}${esc(b.inv)}${b.fotos?.length ? ` <a class="rg-chip-foto" href="${esc(b.fotos[0])}" target="_blank" rel="noopener" title="Ver foto" aria-label="Ver foto de ${esc(b.inv)}"><i class="bi bi-camera-fill"></i></a>` : ""}${b.desc ? `<small>${esc(b.desc)}</small>` : ""}</li>`).join("");
+  const tels = (p.telefonos || []).filter(t => pasa("t", t)).map(t => `<li class="${cls("t", t)}" data-k="t:${esc(t.inv)}" title="${esc(telTxt(t))}"><i class="bi bi-telephone-fill"></i> ${esc(t.inv)}<small>${esc(t.desc || "Teléfono")}</small></li>`).join("");
+  const pcs = (p.computadoras || []).filter(c => pasa("c", c)).map(c => `<li class="${cls("c", c)}" data-k="c:${esc(c.inv)}" title="${esc([c.desc, c.marca, c.modelo, c.serie && "Serie " + c.serie].filter(x => x && x !== "-").join(" · "))}"><i class="bi bi-pc-display"></i> ${esc(c.inv)}<small>${esc(c.desc || "COMPUTADORA")}</small></li>`).join("");
+  const mud = (p.mudanza || []).filter(m => pasa("m", m)).map(m => `<li class="${cls("m", m)}" data-k="m:${esc(m.id)}" title="${esc(["Inventario · Mudanza", m.desc, m.serie && m.serie !== "S/S" && "Serie " + m.serie].filter(Boolean).join(" · "))}"><i class="bi bi-truck"></i> ${esc(m.inv)}<small>${esc(m.desc || "")}</small></li>`).join("");
+  const todos = (chips + pcs + tels + mud).split("</li>").filter(Boolean).map(x => x + "</li>"), vis = abierta ? todos : todos.slice(0, VISIBLES);
   const mas = total > VISIBLES ? `<button type="button" class="rg-mas" data-id="${p.id}" aria-expanded="${abierta}"><i class="bi bi-arrows-${abierta ? "collapse" : "expand"}"></i> ${abierta ? "Ver menos" : `Ver todos (${total})`}</button>` : "";
   return `<article class="rg-card${p.vacante ? " vacante" : ""}${abierta ? " abierta" : ""}" data-persona="${p.id}">
     <div class="rg-foto">${avatar}</div>
     <div class="rg-datos"><h3>${esc(p.nombre)}</h3>
       <p class="rg-cargo">${esc(p.cargo || (p.vacante ? "Plaza vacante" : "Sin cargo registrado"))}</p>
       ${p.jefe ? `<p class="rg-jefe"><i class="bi bi-diagram-2"></i> ${esc(p.jefe)}</p>` : ""}</div>
-    <div class="rg-total"><b>${n}</b><span>${n === 1 ? "bien" : "bienes"}</span>${p.computadoras?.length ? `<em class="rg-total-pc"><i class="bi bi-pc-display"></i> ${p.computadoras.length}</em>` : ""}${nTel(p) ? `<em class="rg-total-tel" title="Teléfonos"><i class="bi bi-telephone-fill"></i> ${nTel(p)}</em>` : ""}${p.mudanza?.length ? `<em class="rg-total-mud" title="Capturados en Inventario · Mudanza"><i class="bi bi-truck"></i> ${p.mudanza.length}</em>` : ""}</div>
+    <div class="rg-total"><b>${n}</b><span>${n === 1 ? "bien" : "bienes"}</span>${p.computadoras?.length ? `<em class="rg-total-pc"><i class="bi bi-pc-display"></i> ${p.computadoras.length}</em>` : ""}${nTelLista(p) ? `<em class="rg-total-tel" title="Teléfonos"><i class="bi bi-telephone-fill"></i> ${nTelLista(p)}</em>` : ""}${p.mudanza?.length ? `<em class="rg-total-mud" title="Capturados en Inventario · Mudanza"><i class="bi bi-truck"></i> ${p.mudanza.length}</em>` : ""}</div>
     <ul class="rg-bienes">${vis.join("")}</ul>
     <div class="rg-pie">${mas}${p.vacante && !n ? `<button type="button" class="tv-btn rg-borrar" data-borrar="${p.id}" title="Eliminar vacante" aria-label="Eliminar ${esc(p.nombre)}"><i class="bi bi-trash3"></i></button>` : ""}<button type="button" class="tv-btn rg-admin" data-admin="${p.id}"><i class="bi bi-pencil-square"></i> ${p.vacante ? "Editar / registrar" : "Editar / mover / foto"}</button>${p.resguardo ? `<a class="tv-btn rg-pdf${p.por_actualizar ? " pendiente" : ""}" href="${esc(p.resguardo)}" target="_blank" rel="noopener"${p.por_actualizar ? ' title="PDF por actualizar: se movieron bienes o se registró a la persona después de generarlo"' : ""}><i class="bi bi-file-earmark-pdf"></i> Ver resguardo${p.por_actualizar ? '<span class="rg-pend-chip"><i class="bi bi-arrow-repeat"></i> Por actualizar</span>' : ""}</a>` : ""}${p.resguardo_pc ? `<a class="tv-btn rg-pdf rg-pdf-pc" href="${esc(p.resguardo_pc)}" target="_blank" rel="noopener"><i class="bi bi-pc-display"></i> Resguardo cómputo</a>` : ""}</div></article>`;
 }
@@ -44,7 +53,7 @@ function pintar() {
   for (const p of lista) { if (!porArea.has(p.area)) porArea.set(p.area, new Map()); const s = porArea.get(p.area); if (!s.has(p.seccion)) s.set(p.seccion, []); s.get(p.seccion).push(p); }
   const bienes = lista.reduce((a, p) => a + p.bienes.length, 0);
   const kt = conteo(lista);
-  $("rgResumen").innerHTML = `<div><b>${lista.length}</b>personas</div><div><b>${bienes.toLocaleString("es-MX")}</b>bienes</div><div><b>${porArea.size}</b>${porArea.size === 1 ? "área" : "áreas"}</div><div class="rg-c-ok"><b>${kt.ok}</b>confirmados</div><div class="rg-c-falta"><b>${kt.falta}</b>por confirmar</div><button type="button" class="rg-k-pc${$("rgBien").value === "pc" ? " on" : ""}" data-bien="pc" aria-pressed="${$("rgBien").value === "pc"}"><b>${lista.reduce((a, p) => a + nPc(p), 0)}</b>cómputo</button><button type="button" class="rg-k-tel${$("rgBien").value === "tel" ? " on" : ""}" data-bien="tel" aria-pressed="${$("rgBien").value === "tel"}"><b>${lista.reduce((a, p) => a + nTel(p), 0)}</b>teléfonos</button><button type="button" class="rg-k-mud${$("rgBien").value === "mud" ? " on" : ""}" data-bien="mud" aria-pressed="${$("rgBien").value === "mud"}"><b>${lista.reduce((a, p) => a + nCafe(p), 0)}</b>bienes nuevos</button>`;
+  $("rgResumen").innerHTML = `<div><b>${lista.length}</b>personas</div><div><b>${bienes.toLocaleString("es-MX")}</b>bienes</div><div><b>${porArea.size}</b>${porArea.size === 1 ? "área" : "áreas"}</div><div class="rg-c-ok"><b>${kt.ok}</b>confirmados</div><div class="rg-c-falta"><b>${kt.falta}</b>por confirmar</div><button type="button" class="rg-k-ok${$("rgBien").value === "verde" ? " on" : ""}" data-bien="verde" aria-pressed="${$("rgBien").value === "verde"}"><b>${lista.reduce((a, p) => a + nColor(p, "verde"), 0)}</b>verdes</button><button type="button" class="rg-k-pc${$("rgBien").value === "pc" ? " on" : ""}" data-bien="pc" aria-pressed="${$("rgBien").value === "pc"}"><b>${lista.reduce((a, p) => a + nPc(p), 0)}</b>azules</button><button type="button" class="rg-k-tel${$("rgBien").value === "tel" ? " on" : ""}" data-bien="tel" aria-pressed="${$("rgBien").value === "tel"}"><b>${lista.reduce((a, p) => a + nTel(p), 0)}</b>amarillos</button><button type="button" class="rg-k-mud${$("rgBien").value === "mud" ? " on" : ""}" data-bien="mud" aria-pressed="${$("rgBien").value === "mud"}"><b>${lista.reduce((a, p) => a + nCafe(p), 0)}</b>cafés</button>`;
   $("rgLista").innerHTML = lista.length ? [...porArea].map(([area, secs]) => {
     const total = [...secs.values()].flat();
     // Cada sección: primero su personal y al final sus vacantes; "Agregar vacante" va al cierre del área
@@ -211,7 +220,7 @@ $("rgBuscar").addEventListener("keydown", (e) => { if (e.key !== "Enter") return
 ["rgBuscar", "rgFoto", "rgTipo", "rgEstado", "rgBien"].forEach(id => $(id).addEventListener("input", (e) => { if (e.target.tagName === "SELECT") e.target.classList.toggle("activo", !!e.target.value); pintar(); }));
 
 // ── Ventana de la persona: mover un No. de inventario a otra persona, cambiar la foto y registrar a alguien en una vacante
-const dlg = { id: 0, editar: false, borrar: false, mover: null, quitar: null, foco: null, inv: null, area: "", msg: "", ok: true, ocupado: false };
+const dlg = { id: 0, color: null, editar: false, borrar: false, mover: null, quitar: null, foco: null, inv: null, area: "", msg: "", ok: true, ocupado: false };
 const porId = (id) => PERSONAS.find(p => p.id === id);
 function indexar(p) { p.indice = norm([p.nombre, p.cargo, p.jefe, p.seccion, p.area, ...p.bienes.flatMap(b => [b.inv, b.desc, b.tipo, b.serie]), ...(p.computadoras || []).flatMap(c => [c.inv, c.serie, "computadora"]), ...(p.telefonos || []).flatMap(t => [t.inv, t.serie, t.agrupado, t.modelo, "telefono"]), ...(p.mudanza || []).flatMap(m => [m.inv, m.desc, m.serie, "mudanza"])].join(" ")); }
 function reducir(archivo) {
@@ -242,7 +251,10 @@ const confQuitar = (k, inv, p) => dlg.quitar !== k ? "" : `<div class="rg-confir
 // Lápiz para corregir el No. de inventario y su formulario
 const btnInv = (k, inv) => `<button type="button" class="tv-btn rg-b-inv${dlg.inv === k ? " on" : ""}" data-inv-ed="${esc(k)}" aria-expanded="${dlg.inv === k}" title="Editar No. de inventario" aria-label="Editar el No. de inventario ${esc(inv)}"><i class="bi bi-pencil"></i></button>`;
 const formInv = (k, inv) => dlg.inv !== k ? "" : `<form class="rg-inv" id="rgInvForm" novalidate><label>Nuevo No. de inventario<input name="nuevo" maxlength="40" autocomplete="off" value="${esc(inv)}"></label><button type="button" class="tv-btn" data-inv-ed="${esc(k)}">Cancelar</button><button type="submit" class="tv-btn tv-btn-principal" ${dlg.ocupado ? "disabled" : ""}><i class="bi bi-check-lg"></i> Guardar</button></form>`;
-const filaExtra = (k, inv, cls, ico, txt, p, quitar = true) => `<li class="${cls}${dlg.quitar === k || dlg.inv === k ? " abierto" : ""}${dlg.foco === k ? " foco" : ""}" data-k="${esc(k)}"><div class="rg-b-fila"><i class="bi ${ico}"></i><div class="rg-b-txt"><b>${esc(inv)}</b><small>${esc(txt)}</small></div>${quitar ? btnInv(k, inv) + btnQuitar(k, inv) : ""}</div>${quitar ? formInv(k, inv) + confQuitar(k, inv, p) : ""}</li>`;
+// Botón "Color" y su paleta (Automático regresa al color según su origen)
+const btnColor = (k, x) => `<button type="button" class="tv-btn rg-b-color${dlg.color === k ? " on" : ""}" data-color-ed="${esc(k)}" aria-expanded="${dlg.color === k}" title="Cambiar color" aria-label="Cambiar color de ${esc(x.inv)}"><i class="rg-punto c-${colorDe(k[0], x)}"></i> Color</button>`;
+const paleta = (k, x) => dlg.color !== k ? "" : `<div class="rg-paleta" role="group" aria-label="Color de ${esc(x.inv)}">${[["", "Automático · " + COLORES.find(c => c[0] === COLOR_AUTO[k[0]](x))[1]], ...COLORES].map(([c, t]) => `<button type="button" class="tv-btn${(x.color || "") === c ? " on" : ""}" data-color="${c}" data-k-color="${esc(k)}" ${dlg.ocupado ? "disabled" : ""}><i class="rg-punto c-${c || COLOR_AUTO[k[0]](x)}"></i> ${esc(t)}</button>`).join("")}</div>`;
+const filaExtra = (k, x, ico, txt, p, quitar = true) => `<li class="${CLASE_COLOR[colorDe(k[0], x)]}${dlg.quitar === k || dlg.inv === k || dlg.color === k ? " abierto" : ""}${dlg.foco === k ? " foco" : ""}" data-k="${esc(k)}"><div class="rg-b-fila"><i class="bi ${ico}"></i><div class="rg-b-txt"><b>${esc(x.inv)}</b><small>${esc(txt)}</small></div>${btnColor(k, x)}${quitar ? btnInv(k, x.inv) + btnQuitar(k, x.inv) : ""}</div>${paleta(k, x)}${quitar ? formInv(k, x.inv) + confQuitar(k, x.inv, p) : ""}</li>`;
 
 function pintarDlg() {
   const p = porId(dlg.id); if (!p) return;
@@ -267,12 +279,12 @@ function pintarDlg() {
     </form>` : "";
   const bienes = p.bienes.map(b => {
     const sub = [b.desc, [b.marca, b.modelo].filter(v => v && v !== "-").join(" "), b.serie && b.serie !== "-" ? "Serie " + b.serie : ""].filter(Boolean).join(" · ");
-    const k = "b:" + b.inv, abierto = dlg.mover === b.inv, quitando = dlg.quitar === k || dlg.inv === k;
-    return `<li class="${abierto || quitando ? "abierto" : ""}${b.ok ? " ok" : ""}${b.nuevo ? " mud" : ""}${dlg.foco === k ? " foco" : ""}" data-k="${esc(k)}"><div class="rg-b-fila"><div class="rg-b-txt"><b>${esc(b.inv)}</b>${sub ? `<small>${esc(sub)}</small>` : ""}</div>
+    const k = "b:" + b.inv, abierto = dlg.mover === b.inv, quitando = dlg.quitar === k || dlg.inv === k || dlg.color === k;
+    return `<li class="${abierto || quitando ? "abierto" : ""} ${CLASE_COLOR[colorDe("b", b)]}${dlg.foco === k ? " foco" : ""}" data-k="${esc(k)}"><div class="rg-b-fila"><div class="rg-b-txt"><b>${esc(b.inv)}</b>${sub ? `<small>${esc(sub)}</small>` : ""}</div>
       <button type="button" class="tv-btn rg-b-ok${b.ok ? " on" : ""}" data-ok="${esc(b.inv)}" aria-pressed="${!!b.ok}" ${dlg.ocupado ? "disabled" : ""}><i class="bi bi-check-circle${b.ok ? "-fill" : ""}"></i> ${b.ok ? "Correcto" : "Marcar correcto"}</button>
       <button type="button" class="tv-btn rg-b-mover" data-mover="${esc(b.inv)}" aria-expanded="${abierto}"><i class="bi bi-arrow-left-right"></i> ${abierto ? "Cancelar" : "Mover"}</button>
-      ${btnInv(k, b.inv)}${btnQuitar(k, b.inv)}</div>
-      ${formInv(k, b.inv)}${confQuitar(k, b.inv, p)}
+      ${btnColor(k, b)}${btnInv(k, b.inv)}${btnQuitar(k, b.inv)}</div>
+      ${paleta(k, b)}${formInv(k, b.inv)}${confQuitar(k, b.inv, p)}
       ${abierto ? `<div class="rg-mover">
         <label>Área<select id="rgMovArea">${areasOrden().map(a => `<option${a === dlg.area ? " selected" : ""}>${esc(a)}</option>`).join("")}</select></label>
         <label>Persona que lo recibe<select id="rgMovPersona">${opcionesPersonas(dlg.area, p.id)}</select></label>
@@ -295,16 +307,16 @@ function pintarDlg() {
     <h3 class="rg-d-tit">Bienes en resguardo <small>${p.bienes.length}</small></h3>
     ${p.bienes.length ? `<ul class="rg-d-bienes">${bienes}</ul>` : `<p class="rg-vacio rg-d-vacio">No tiene bienes asignados.</p>`}
     ${p.computadoras?.length ? `<h3 class="rg-d-tit rg-d-tit-pc">Equipo de cómputo <small>${p.computadoras.length}</small></h3>
-    <ul class="rg-d-bienes rg-d-pcs">${p.computadoras.map(c => filaExtra("c:" + c.inv, c.inv, "pc", "bi-pc-display", [c.desc, c.marca, c.modelo, c.serie && "Serie " + c.serie].filter(x => x && x !== "-").join(" · "), p, false)).join("")}</ul>` : ""}
-    ${nTel(p) ? `<h3 class="rg-d-tit rg-d-tit-tel">Teléfonos <small>${nTel(p)}</small></h3>
-    <ul class="rg-d-bienes rg-d-tels">${p.telefonos.map(t => filaExtra("t:" + t.inv, t.inv, "tel", "bi-telephone-fill", telTxt(t), p)).join("")}</ul>` : ""}
+    <ul class="rg-d-bienes rg-d-pcs">${p.computadoras.map(c => filaExtra("c:" + c.inv, c, "bi-pc-display", [c.desc, c.marca, c.modelo, c.serie && "Serie " + c.serie].filter(x => x && x !== "-").join(" · "), p, false)).join("")}</ul>` : ""}
+    ${nTelLista(p) ? `<h3 class="rg-d-tit rg-d-tit-tel">Teléfonos <small>${nTelLista(p)}</small></h3>
+    <ul class="rg-d-bienes rg-d-tels">${p.telefonos.map(t => filaExtra("t:" + t.inv, t, "bi-telephone-fill", telTxt(t), p)).join("")}</ul>` : ""}
     ${p.mudanza?.length ? `<h3 class="rg-d-tit rg-d-tit-mud">Bienes nuevos · Mudanza <small>${p.mudanza.length}</small></h3>
-    <ul class="rg-d-bienes rg-d-muds">${p.mudanza.map(m => filaExtra("m:" + m.id, m.inv, "mud", "bi-truck", [m.desc, m.serie && m.serie !== "S/S" && "Serie " + m.serie].filter(Boolean).join(" · ") || "Capturado en Inventario · Mudanza", p)).join("")}</ul>` : ""}`;
+    <ul class="rg-d-bienes rg-d-muds">${p.mudanza.map(m => filaExtra("m:" + m.id, m, "bi-truck", [m.desc, m.serie && m.serie !== "S/S" && "Serie " + m.serie].filter(Boolean).join(" · ") || "Capturado en Inventario · Mudanza", p)).join("")}</ul>` : ""}`;
 }
 
 function abrirPersona(id, inv, foco) {
   const p = porId(id); if (!p) return;
-  Object.assign(dlg, { id, editar: false, borrar: false, quitar: null, inv: null, foco: foco || (inv ? "b:" + inv : null), mover: inv && p.bienes.some(b => b.inv === inv) ? inv : null, area: p.area, msg: "", ok: true, ocupado: false });
+  Object.assign(dlg, { id, color: null, editar: false, borrar: false, quitar: null, inv: null, foco: foco || (inv ? "b:" + inv : null), mover: inv && p.bienes.some(b => b.inv === inv) ? inv : null, area: p.area, msg: "", ok: true, ocupado: false });
   pintarDlg();
   const d = $("rgDlg");
   if (!d.open) { d.showModal(); document.documentElement.classList.add("con-ventana"); }
@@ -405,6 +417,22 @@ async function quitarBien() {
   pintarDlg();
 }
 
+// Busca el bien de la persona por su clave de tarjeta (b:inv, c:inv, t:inv, m:id)
+const bienPorClave = (p, k) => { const [t, v] = [k[0], k.slice(2)]; const l = t === "b" ? p.bienes : t === "c" ? p.computadoras : t === "t" ? p.telefonos : p.mudanza; return (l || []).find(x => String(t === "m" ? x.id : x.inv) === v); };
+async function cambiarColor(k, color) {
+  const x = bienPorClave(porId(dlg.id), k); if (!x) return;
+  if ((x.color || "") === color) { dlg.color = null; pintarDlg(); return; }
+  dlg.ocupado = true; pintarDlg();
+  const ok = await cambiar({ tipo: "color", ruta: "/api/resguardos/color", cuerpo: { clave: k, color, persona: dlg.id }, persona: dlg.id, texto: `Cambiar color del ${x.inv}` }, () => {
+    for (const q of PERSONAS) { const y = bienPorClave(q, k); if (y) { if (color) y.color = color; else delete y.color; } }
+    pintar();
+  });
+  dlg.ocupado = false; if (ok) dlg.color = null;
+  const nom = color ? COLORES.find(c => c[0] === color)[1].toLowerCase() : "su color automático";
+  aviso(ok ? `El ${x.inv} quedó en ${nom}.` + sufijoRed() : "No se pudo guardar el color en este equipo. Intenta de nuevo.", ok);
+  pintarDlg();
+}
+
 async function marcarCorrecto(inv) {
   const b = porId(dlg.id).bienes.find(x => x.inv === inv); if (!b) return;
   const nuevo = !b.ok;
@@ -420,6 +448,8 @@ async function marcarCorrecto(inv) {
 
 $("rgDlgCuerpo").addEventListener("click", (e) => {
   const k = e.target.closest("[data-ok]"); if (k) return marcarCorrecto(k.dataset.ok);
+  const ce = e.target.closest("[data-color-ed]"); if (ce) { dlg.color = dlg.color === ce.dataset.colorEd ? null : ce.dataset.colorEd; dlg.quitar = null; dlg.inv = null; dlg.mover = null; aviso(""); pintarDlg(); return; }
+  const co = e.target.closest("[data-color]"); if (co) return cambiarColor(co.dataset.kColor, co.dataset.color);
   const m = e.target.closest("[data-mover]");
   if (m) { dlg.quitar = null; dlg.inv = null; dlg.mover = dlg.mover === m.dataset.mover ? null : m.dataset.mover; dlg.area = porId(dlg.id).area; aviso(""); pintarDlg(); if (dlg.mover) $("rgMovPersona").focus(); return; }
   if (e.target.closest("#rgMovOk")) return mover();
