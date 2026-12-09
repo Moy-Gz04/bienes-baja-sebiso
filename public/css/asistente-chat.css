@@ -1,0 +1,32 @@
+/* Chat de MiniSEBISO (mismo diseño que Entrega), compartido por Bienes para Baja y Vehículos */
+.en-chat{--g:#5a1a2a;--g2:#7a2438;--d:#c9a24a;--v:#17703a;--t:#241318;--l:#ebe2da;--f:#f7f3ef;--s1:0 1px 2px rgba(36,19,24,.06);--s3:0 24px 60px rgba(36,19,24,.25);font-family:'Montserrat',system-ui,sans-serif;color:var(--t)}
+@keyframes enE{from{opacity:0;transform:translateY(10px) scale(.98)}to{opacity:1;transform:none}}
+.en-chat{position:fixed;right:18px;bottom:110px;z-index:1500;width:min(380px,calc(100% - 24px));height:min(520px,calc(100dvh - 140px));display:flex;flex-direction:column;background:#fff;border:1px solid var(--l);border-radius:20px;box-shadow:var(--s3);overflow:hidden;animation:enE .2s cubic-bezier(.2,.9,.3,1)}
+.en-chat[hidden]{display:none}
+.en-chat header{display:flex;align-items:center;gap:10px;padding:12px 14px;background:linear-gradient(135deg,var(--g),var(--g2));color:#fff}
+.en-chat header b{display:block;font-size:15px}.en-chat header small{color:var(--d);font-size:12px;font-weight:600}
+.en-chat-ava{width:36px;height:32px;border-radius:10px;background:#f3dca0;display:flex;align-items:center;justify-content:center;gap:6px}
+.en-chat-ava span{width:5px;height:9px;border-radius:3px;background:#241318}
+.en-chat-x{margin-left:auto;border:0;background:rgba(255,255,255,.14);color:#fff;width:32px;height:32px;border-radius:50%}
+.en-chat-x:hover{background:rgba(255,255,255,.28)}
+.en-chat-msgs{flex:1;overflow:auto;scrollbar-width:none;padding:14px;display:flex;flex-direction:column;gap:10px;background:var(--f)}
+.en-chat-msgs::-webkit-scrollbar{display:none}
+.en-chat-m{display:flex;flex-direction:column;align-items:flex-start;gap:6px;max-width:92%}
+.en-chat-m.mio{align-self:flex-end;align-items:flex-end}
+.en-chat-b{background:#fff;border:1px solid var(--l);padding:9px 12px;border-radius:14px 14px 14px 4px;font-size:13.5px;line-height:1.45;box-shadow:var(--s1)}
+.en-chat-m.mio .en-chat-b{background:var(--g);color:#fff;border-color:var(--g);border-radius:14px 14px 4px 14px}
+.en-chat-b .ok{color:var(--v);font-weight:700}.en-chat-b .pend{color:#b07d12;font-weight:700}
+.en-chat-acc{display:flex;flex-wrap:wrap;gap:6px}
+.en-chat-acc button,.en-chat-sug button{border:1px solid #d7c3b6;background:#fff;color:var(--g);border-radius:999px;padding:6px 12px;font-size:12.5px;font-weight:600;display:inline-flex;align-items:center;gap:6px}
+.en-chat-acc button:hover,.en-chat-sug button:hover{border-color:var(--g);background:#f7eef0}
+.en-chat-sug{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:8px 12px;border-top:1px solid var(--l)}
+.en-chat-sug::-webkit-scrollbar{display:none}
+.en-chat-sug button{white-space:nowrap;flex:none}
+.en-chat-form{display:flex;gap:8px;padding:10px 12px;border-top:1px solid var(--l)}
+.en-chat-form input{flex:1;min-width:0;border:1.5px solid var(--l);border-radius:12px;padding:10px 12px;font:inherit;font-size:16px;outline:0}
+.en-chat-form input:focus{border-color:var(--g)}
+.en-chat-form button{border:0;background:var(--g);color:#fff;width:44px;border-radius:12px;font-size:16px}
+.en-chat-form button:hover{background:var(--g2)}
+@media(max-width:600px){.en-chat{right:12px;left:12px;width:auto;bottom:96px;height:min(480px,calc(100dvh - 120px))}}
+.en-chat button{cursor:pointer;font-family:inherit}
+.en-chat-b .mal{color:#a11a1a;font-weight:700}
