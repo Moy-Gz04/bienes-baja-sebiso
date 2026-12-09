@@ -10,6 +10,7 @@ const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 const { neon } = require("@neondatabase/serverless");
 const { fichaPdf } = require("./ficha-pdf");
+const { registrarVehiculos } = require("./vehiculos");
 
 // En local lee el .env del proyecto; en Render las variables vienen del panel
 const ENV_LOCAL = path.join(__dirname, "..", ".env");
@@ -32,7 +33,7 @@ app.disable("x-powered-by");
 app.set("trust proxy", 1);
 // las fotos capturadas desde el celular llegan en un cuerpo grande; lo demás, pequeño
 const jsonChico = express.json({ limit: "100kb" }), jsonFotos = express.json({ limit: "15mb" });
-app.use((req, res, next) => (/^\/api\/(para-baja\/nuevo|bienes\/[^/]+\/fotos|mudanza|mudanza\/\d+\/foto\/\w+|resguardos\/\d+\/foto|resguardos\/bien|nuevo)$/.test(req.path) ? jsonFotos : jsonChico)(req, res, next));
+app.use((req, res, next) => (/^\/api\/(vehiculos(\/\d+)?|para-baja\/nuevo|bienes\/[^/]+\/fotos|mudanza|mudanza\/\d+\/foto\/\w+|resguardos\/\d+\/foto|resguardos\/bien|nuevo)$/.test(req.path) ? jsonFotos : jsonChico)(req, res, next));
 app.use((req, res, next) => { res.set("Cache-Control", "no-store"); next(); });
 
 // Fotos tomadas en el sistema para los bienes que no tenían (3 por bien): el archivo vive en Drive, aquí solo su id
@@ -125,6 +126,8 @@ function sesion(req, res, next) {
     req.soloAlta = req.usuario.rol === "alta";
     if (req.soloAlta && !(req.path === "/api/bienes" || req.path === "/api/nuevo" || /^\/api\/ficha\/[A-Za-z0-9-]+\/(enlace|estado)$/.test(req.path)))
       return res.status(403).json({ ok: false, mensaje: "Tu usuario solo registra bienes nuevos." });
+    // rol "vehiculos": solo el apartado Vehículos
+    if (req.usuario.rol === "vehiculos" && !/^\/api\/vehiculos(\/|$)/.test(req.path)) return res.status(403).json({ ok: false, mensaje: "Tu usuario solo tiene acceso a Vehículos." });
     // rol "para-baja": solo su apartado Bienes para Baja (base aparte)
     if (req.usuario.rol === "para-baja" && !/^\/api\/para-baja\//.test(req.path)) return res.status(403).json({ ok: false, mensaje: "Tu usuario solo tiene acceso a Bienes para Baja." });
     req.soloExistencia = req.usuario.rol === "existencia" || req.soloAlta;
@@ -1089,6 +1092,9 @@ app.get("/api/para-baja/ficha/:inv/pdf", async (req, res) => {
     res.set({ "Content-Type": "application/pdf", "Content-Disposition": `inline; filename="FICHA_${t.inv}.pdf"`, "Cache-Control": "no-store" }).send(pdf);
   } catch (e) { console.error("Ficha para baja", t.inv, e.message); res.status(502).send("No se pudo armar la ficha. Intenta de nuevo en unos segundos."); }
 });
+
+// ── Vehículos (2026-12-09): base aparte (vehiculos), sub-apartados Arrendado / Propio / Comodato. Ver servidor/vehiculos.js
+registrarVehiculos(app, { sesion, jwt, SECRETO, subirFotosDrive, bajarImagen, urlDrive, fallo });
 
 // El asistente guarda su apariencia en el navegador; aquí solo se responde para que no marque error
 app.all("/api/auth/preferencias", (req, res) => res.json({}));

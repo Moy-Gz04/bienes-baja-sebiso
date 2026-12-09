@@ -1,0 +1,170 @@
+<script>
+(function(){
+  var rol = localStorage.getItem('rol'), yo = '';
+  try { yo = JSON.parse(atob(localStorage.getItem('token').split('.')[1].replace(/-/g,'+').replace(/_/g,'/'))).usuario; } catch(e) {}
+  if(!localStorage.getItem('token') || (rol !== 'vehiculos' && yo !== 'moy_aispuro')){ window.location.href = 'index.html'; }
+})();
+</script>
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<link rel="icon" href="favicon.ico">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Vehículos · SEBISO</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.13.1/font/bootstrap-icons.min.css">
+<link rel="stylesheet" href="css/fuente.css">
+<link rel="stylesheet" href="css/ssidebar.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.31.0/dist/tabler-icons.min.css">
+<link rel="stylesheet" href="css/encabezado-sistemas.css">
+<link rel="stylesheet" href="css/minisebiso-flotante.css">
+<link rel="stylesheet" href="css/asistente-extra.css">
+<link rel="stylesheet" href="css/personal-up.css">
+<link rel="stylesheet" href="css/vehiculos.css?v=2">
+</head>
+<body>
+<div id="sidebar-container"></div>
+<div class="contenido">
+<section class="tv vh">
+  <header class="tv-cabeza vh-cabeza">
+    <div><p class="tv-eyebrow">Padrón vehicular</p><h1>Vehículos</h1></div>
+    <div class="vh-cabeza-der">
+      <span class="vh-total" id="vTotal">Total de vehículos <b>0</b></span>
+      <button type="button" class="tv-btn tv-btn-principal" id="vNuevo"><i class="bi bi-plus-lg"></i> Registrar vehículo</button>
+    </div>
+  </header>
+
+  <div class="vh-barra">
+    <div class="vh-sub" role="tablist" aria-label="Sub-apartados" id="vSub">
+      <button type="button" role="tab" data-r="Arrendado" aria-selected="true"><i class="bi bi-file-earmark-text"></i> Arrendados <b>0</b></button>
+      <button type="button" role="tab" data-r="Propio" aria-selected="false"><i class="bi bi-building"></i> Propios <b>0</b></button>
+      <button type="button" role="tab" data-r="Comodato" aria-selected="false"><i class="bi bi-arrow-left-right"></i> Comodato <b>0</b></button>
+    </div>
+    <label class="tv-buscar vh-buscar"><i class="bi bi-search"></i><input type="search" id="vBuscar" placeholder="Buscar por placas, marca, serie, resguardante, área…" aria-label="Buscar"></label>
+  </div>
+
+  <div class="vh-tarjeta">
+    <table class="vh-tabla">
+      <thead><tr><th class="c">Foto</th><th>Placas</th><th>Vehículo</th><th>Resguardante</th><th class="d">Kilometraje</th><th class="c">Estado</th><th class="c">Revisión</th><th class="c">Ficha</th><th class="c">Registrado</th></tr></thead>
+      <tbody id="vCuerpo"><tr><td colspan="9" class="vh-vacio">Cargando vehículos…</td></tr></tbody>
+    </table>
+    <div class="vh-pie"><b id="vConteo">0 vehículos</b></div>
+  </div>
+
+  <!-- Registrar / editar: 4 pasos para que cada ventana quepa sin barra -->
+  <dialog class="tv-dialogo vh-dlg" id="vForm" aria-labelledby="vFormTitulo">
+    <button type="button" class="vh-x" data-cerrar aria-label="Cerrar"><i class="bi bi-x-lg"></i></button>
+    <form id="vFormForm" novalidate>
+      <div class="vh-dlg-cabeza"><h2 id="vFormTitulo">Registrar vehículo</h2>
+        <ol class="vh-pasos" id="vPasos"><li class="activo">Vehículo</li><li>Documentos</li><li>Revisión</li><li>Fotos</li></ol></div>
+
+      <fieldset class="vh-paso" data-paso="0">
+        <div class="vh-regimen" role="radiogroup" aria-label="Régimen">
+          <label><input type="radio" name="regimen" value="Arrendado"><span><i class="bi bi-file-earmark-text"></i> Arrendado</span></label>
+          <label><input type="radio" name="regimen" value="Propio"><span><i class="bi bi-building"></i> Propio</span></label>
+          <label><input type="radio" name="regimen" value="Comodato"><span><i class="bi bi-arrow-left-right"></i> Comodato</span></label>
+        </div>
+        <div class="vh-campos">
+          <label class="req"><span>Placas *</span><input name="placas" maxlength="20" autocomplete="off" placeholder="Si no tiene: S/P"></label>
+          <label class="req"><span>Marca *</span><input name="marca" maxlength="80" list="vMarcas"></label>
+          <label><span>Línea / submarca</span><input name="linea" maxlength="80" placeholder="Ej. Aveo, NP300"></label>
+          <label><span>Modelo (año)</span><input name="modelo_anio" maxlength="4" inputmode="numeric" placeholder="2020"></label>
+          <label><span>Tipo</span><select name="tipo"><option value="">— Elige —</option><option>Sedán</option><option>Hatchback</option><option>Camioneta</option><option>Pick-up</option><option>SUV</option><option>Van / Minivan</option><option>Autobús</option><option>Motocicleta</option><option>Camión</option><option>Otro</option></select></label>
+          <label><span>Color</span><input name="color" maxlength="60"></label>
+          <label><span>No. de serie (VIN)</span><input name="serie_vin" maxlength="40" autocomplete="off"></label>
+          <label><span>No. de motor</span><input name="no_motor" maxlength="40" autocomplete="off"></label>
+          <label><span>Combustible</span><select name="combustible"><option value="">— Elige —</option><option>Gasolina</option><option>Diésel</option><option>Gas LP</option><option>Híbrido</option><option>Eléctrico</option></select></label>
+          <label><span>No. de inventario</span><input name="no_inventario" maxlength="30" autocomplete="off"></label>
+          <label><span>No. económico</span><input name="no_economico" maxlength="30" autocomplete="off"></label>
+        </div>
+        <datalist id="vMarcas"><option>Chevrolet</option><option>Nissan</option><option>Volkswagen</option><option>Ford</option><option>Toyota</option><option>Dodge</option><option>RAM</option><option>Kia</option><option>Hyundai</option><option>Mazda</option><option>Honda</option><option>Mitsubishi</option><option>Renault</option><option>Italika</option></datalist>
+      </fieldset>
+
+      <fieldset class="vh-paso" data-paso="1" hidden>
+        <div class="vh-campos">
+          <label class="vh-contrato"><span id="vEtiArrendadora">Arrendadora</span><input name="arrendadora" maxlength="160"></label>
+          <label class="vh-contrato"><span>No. de contrato</span><input name="contrato" maxlength="80"></label>
+          <label class="vh-contrato"><span>Vigencia del contrato</span><input name="vigencia_contrato" type="date"></label>
+          <label><span>Resguardante</span><input name="resguardante" maxlength="160" placeholder="Nombre de quien lo tiene"></label>
+          <label class="a2"><span>Unidad presupuestal / área</span><input name="unidad_presupuestal" maxlength="200"></label>
+          <label class="a3"><span>Ubicación (dónde se guarda)</span><input name="ubicacion" maxlength="200"></label>
+          <label><span>Tarjeta de circulación</span><select name="tarjeta_circulacion"><option value="">— Elige —</option><option>Vigente</option><option>Vencida</option><option>No tiene</option></select></label>
+          <label><span>Verificación</span><select name="verificacion"><option value="">— Elige —</option><option>Vigente</option><option>Vencida</option><option>Exento</option><option>No tiene</option></select></label>
+          <label><span>Aseguradora</span><input name="aseguradora" maxlength="120"></label>
+          <label><span>No. de póliza</span><input name="poliza" maxlength="60"></label>
+          <label><span>Vigencia de la póliza</span><input name="vigencia_poliza" type="date"></label>
+        </div>
+      </fieldset>
+
+      <fieldset class="vh-paso" data-paso="2" hidden>
+        <div class="vh-campos vh-campos-4">
+          <label><span>Estado general</span><select name="estado_general"><option value="">— Elige —</option><option>Bueno</option><option>Regular</option><option>Malo</option><option>No funciona</option></select></label>
+          <label><span>Kilometraje</span><input name="kilometraje" inputmode="numeric" maxlength="9" placeholder="Lo que marca el tablero"></label>
+          <label><span>Nivel de combustible</span><select name="nivel_combustible"><option value="">— Elige —</option><option>Vacío</option><option>1/4</option><option>1/2</option><option>3/4</option><option>Lleno</option></select></label>
+          <label><span>Llantas</span><select name="llantas"><option value="">— Elige —</option><option>Buenas</option><option>Regulares</option><option>Malas</option></select></label>
+          <label><span>Cristales</span><select name="cristales"><option value="">— Elige —</option><option>Bien</option><option>Estrellados</option><option>Rotos</option></select></label>
+          <div class="vh-golpes"><span>¿Tiene golpes o daños?</span>
+            <div class="vh-sino" data-golpes><button type="button" data-v="No" aria-pressed="false">No</button><button type="button" data-v="Sí" aria-pressed="false">Sí</button></div></div>
+          <label class="a2 vh-golpes-desc" hidden><span>Describe los golpes *</span><input name="golpes_desc" maxlength="1000" placeholder="Ej. defensa trasera hundida, rayón puerta izquierda"></label>
+        </div>
+        <p class="vh-sub-tit">Funcionamiento</p>
+        <div class="vh-revision" id="vRevision"></div>
+        <div class="vh-campos vh-campos-1"><label><span>Observaciones</span><input name="observaciones" maxlength="1000"></label></div>
+      </fieldset>
+
+      <fieldset class="vh-paso" data-paso="3" hidden>
+        <p class="vh-ayuda">Las 4 primeras son obligatorias<span id="vAyudaGolpes" hidden> y, como tiene golpes, también la de golpes</span>. Toca un cuadro para tomar la foto o usa <b>Galería</b>.</p>
+        <div class="vh-fotos" id="vFotos"></div>
+      </fieldset>
+
+      <div class="vh-dlg-pie"><span id="vFormMsg" role="status"></span><span class="vh-hueco"></span>
+        <button type="button" class="tv-btn" id="vAtras"><i class="bi bi-arrow-left"></i> Anterior</button>
+        <button type="button" class="tv-btn tv-btn-principal" id="vSiguiente">Siguiente <i class="bi bi-arrow-right"></i></button>
+        <button type="submit" class="tv-btn tv-btn-principal" id="vGuardar" hidden><i class="bi bi-check-lg"></i> Guardar</button></div>
+    </form>
+  </dialog>
+
+  <!-- Detalle -->
+  <dialog class="tv-dialogo vh-dlg vh-detalle" id="vDetalle" aria-labelledby="vDetTitulo">
+    <button type="button" class="vh-x" data-cerrar aria-label="Cerrar"><i class="bi bi-x-lg"></i></button>
+    <div class="vh-det">
+      <figure class="vh-galeria">
+        <div class="vh-foto"><img id="vDetFoto" alt=""><span id="vDetFotoEti"></span></div>
+        <div class="vh-minis" id="vDetMinis"></div>
+      </figure>
+      <div class="vh-det-info">
+        <p class="vh-det-eti" id="vDetRegimen"></p>
+        <h2 id="vDetTitulo"></h2>
+        <p class="vh-det-sub" id="vDetSub"></p>
+        <div class="vh-det-tabs" role="tablist" id="vDetTabs">
+          <button type="button" role="tab" data-t="datos" aria-selected="true">Datos</button>
+          <button type="button" role="tab" data-t="docs" aria-selected="false">Documentos</button>
+          <button type="button" role="tab" data-t="revision" aria-selected="false">Revisión</button>
+        </div>
+        <div class="vh-det-cuerpo" id="vDetCuerpo"></div>
+        <div class="vh-det-acc">
+          <button type="button" class="tv-btn vh-peligro" id="vEliminar"><i class="bi bi-trash3"></i> Eliminar</button>
+          <span class="vh-hueco"></span>
+          <button type="button" class="tv-btn" id="vEditar"><i class="bi bi-pencil-square"></i> Editar</button>
+          <button type="button" class="tv-btn tv-btn-principal" id="vFicha"><i class="bi bi-file-earmark-pdf"></i> Ver ficha</button>
+        </div>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog class="tv-dialogo vh-pdf" id="vPdf" aria-labelledby="vPdfTitulo">
+    <div class="vh-pdf-cabeza"><h2 id="vPdfTitulo">Ficha técnica</h2><span class="vh-hueco"></span>
+      <a class="tv-btn" id="vPdfAbrir" target="_blank" rel="noopener"><i class="bi bi-box-arrow-up-right"></i> Abrir aparte</a>
+      <button type="button" class="tv-btn tv-btn-principal" data-cerrar>Cerrar</button></div>
+    <iframe id="vPdfMarco" title="Ficha técnica en PDF"></iframe>
+  </dialog>
+</section>
+</div>
+<script src="js/sidebar.js"></script>
+<script src="js/encabezado-sistemas.js"></script>
+<script src="js/vehiculos.js?v=2"></script>
+<script src="js/minisebiso-flotante.js"></script>
+<script src="js/asistente-extra.js"></script>
+<script src="js/asistente-ventanas.js"></script>
+</body>
+</html>
