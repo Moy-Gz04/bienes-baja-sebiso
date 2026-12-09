@@ -463,7 +463,7 @@ app.get("/api/resguardos", sesion, async (req, res) => {
   if (!accesoResguardos(req, res)) return;
   try {
     const personas = await sql`SELECT p.id, p.orden, p.area, p.area_orden, p.seccion, p.nombre, p.vacante, p.cargo, p.jefe, p.foto_v, (p.foto_drive_id IS NOT NULL) AS tiene_foto, (d.pdf_drive_id IS NOT NULL) AS tiene_pdf, EXISTS (SELECT 1 FROM resguardo_compu_pdfs k WHERE k.persona_id = p.id) AS tiene_pdf_pc,
-      EXISTS (SELECT 1 FROM resguardo_cambios c WHERE c.persona_id = p.id AND c.tipo NOT IN ('foto', 'color', 'alta_vacante', 'quita_tel', 'quita_mud', 'inv_tel', 'inv_mud') AND c.cuando > COALESCE(d.cuando, 'epoch')) AS por_actualizar
+      EXISTS (SELECT 1 FROM resguardo_cambios c WHERE c.persona_id = p.id AND c.tipo NOT IN ('foto', 'color', 'alta_vacante', 'quita_tel', 'quita_mud', 'inv_tel', 'inv_mud', 'sale_c', 'entra_c', 'sale_t', 'entra_t') AND c.cuando > COALESCE(d.cuando, 'epoch')) AS por_actualizar
       FROM resguardo_personas p LEFT JOIN resguardo_pdfs d ON d.persona_id = p.id ORDER BY p.orden`;
     const bienes = await sql`SELECT b.persona_id, b.no_inventario, b.tipo, b.modelo, b.descripcion, b.serie, b.observaciones, b.marca, b.caracteristicas, b.nuevo, COALESCE(cardinality(b.foto_ids), 0) AS nfotos, (c.no_inventario IS NOT NULL) AS correcto
       FROM resguardo_bienes b LEFT JOIN resguardo_correctos c ON c.no_inventario = b.no_inventario ORDER BY b.persona_id, b.orden`;
@@ -490,10 +490,18 @@ app.get("/api/resguardos", sesion, async (req, res) => {
 app.post("/api/resguardos/mover", sesion, async (req, res) => {
   if (!accesoResguardos(req, res)) return;
   try {
-    const origen = Number(req.body?.origen) || 0, destino = Number(req.body?.destino) || 0, inv = String(req.body?.inv ?? "").trim();
+    const origen = Number(req.body?.origen) || 0, destino = Number(req.body?.destino) || 0, inv = String(req.body?.inv ?? "").trim(), tipo = ["c", "t"].includes(req.body?.tipo) ? req.body.tipo : "b";
     if (!inv || !origen || !destino || origen === destino) return res.status(400).json({ ok: false, mensaje: "Elige a la persona que recibirá el bien." });
     const [o] = await sql`SELECT nombre FROM resguardo_personas WHERE id = ${origen}`, [d] = await sql`SELECT nombre FROM resguardo_personas WHERE id = ${destino}`;
     if (!o || !d) return res.status(404).json({ ok: false, mensaje: "La persona ya no existe. Recarga la página." });
+    if (tipo !== "b") {   // computadora o teléfono: cambia de dueño en su propia tabla
+      const [x] = tipo === "c" ? await sql`UPDATE resguardo_computadoras SET persona_id = ${destino} WHERE no_inventario = ${inv} AND persona_id = ${origen} RETURNING 1`
+        : await sql`UPDATE resguardo_telefonos SET persona_id = ${destino} WHERE no_inventario = ${inv} AND persona_id = ${origen} RETURNING 1`;
+      if (!x) return res.status(404).json({ ok: false, mensaje: "Ese equipo ya no está con esta persona. Recarga la página." });
+      const quien = req.usuario.usuario, det = { inv, tipo, de: origen, a: destino, de_nombre: o.nombre, a_nombre: d.nombre };
+      await cambio(origen, "sale_" + tipo, det, quien); await cambio(destino, "entra_" + tipo, det, quien);
+      return res.json({ ok: true });
+    }
     const [b] = await sql`UPDATE resguardo_bienes SET persona_id = ${destino}, orden = (SELECT COALESCE(max(orden), -1) + 1 FROM resguardo_bienes WHERE persona_id = ${destino})
       WHERE id = (SELECT id FROM resguardo_bienes WHERE persona_id = ${origen} AND no_inventario = ${inv} ORDER BY orden LIMIT 1) RETURNING id`;
     if (!b) return res.status(404).json({ ok: false, mensaje: "Ese bien ya no está con esta persona. Recarga la página." });

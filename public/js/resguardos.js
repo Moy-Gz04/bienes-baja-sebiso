@@ -254,7 +254,13 @@ const formInv = (k, inv) => dlg.inv !== k ? "" : `<form class="rg-inv" id="rgInv
 // Botón "Color" y su paleta (Automático regresa al color según su origen)
 const btnColor = (k, x) => `<button type="button" class="tv-btn rg-b-color${dlg.color === k ? " on" : ""}" data-color-ed="${esc(k)}" aria-expanded="${dlg.color === k}" title="Cambiar color" aria-label="Cambiar color de ${esc(x.inv)}"><i class="rg-punto c-${colorDe(k[0], x)}"></i> Color</button>`;
 const paleta = (k, x) => dlg.color !== k ? "" : `<div class="rg-paleta" role="group" aria-label="Color de ${esc(x.inv)}">${[["", "Automático · " + COLORES.find(c => c[0] === COLOR_AUTO[k[0]](x))[1]], ...COLORES].map(([c, t]) => `<button type="button" class="tv-btn${(x.color || "") === c ? " on" : ""}" data-color="${c}" data-k-color="${esc(k)}" ${dlg.ocupado ? "disabled" : ""}><i class="rg-punto c-${c || COLOR_AUTO[k[0]](x)}"></i> ${esc(t)}</button>`).join("")}</div>`;
-const filaExtra = (k, x, ico, txt, p, quitar = true) => `<li class="${CLASE_COLOR[colorDe(k[0], x)]}${dlg.quitar === k || dlg.inv === k || dlg.color === k ? " abierto" : ""}${dlg.foco === k ? " foco" : ""}" data-k="${esc(k)}"><div class="rg-b-fila"><i class="bi ${ico}"></i><div class="rg-b-txt"><b>${esc(x.inv)}</b><small>${esc(txt)}</small></div>${btnColor(k, x)}${quitar ? btnInv(k, x.inv) + btnQuitar(k, x.inv) : ""}</div>${paleta(k, x)}${quitar ? formInv(k, x.inv) + confQuitar(k, x.inv, p) : ""}</li>`;
+// Botón "Mover" y su formulario (área → persona), iguales para bienes, computadoras y teléfonos (clave "b:", "c:" o "t:")
+const btnMover = (k) => `<button type="button" class="tv-btn rg-b-mover" data-mover="${esc(k)}" aria-expanded="${dlg.mover === k}"><i class="bi bi-arrow-left-right"></i> ${dlg.mover === k ? "Cancelar" : "Mover"}</button>`;
+const formMover = (k, p) => dlg.mover !== k ? "" : `<div class="rg-mover">
+        <label>Área<select id="rgMovArea">${areasOrden().map(a => `<option${a === dlg.area ? " selected" : ""}>${esc(a)}</option>`).join("")}</select></label>
+        <label>Persona que lo recibe<select id="rgMovPersona">${opcionesPersonas(dlg.area, p.id)}</select></label>
+        <button type="button" class="tv-btn tv-btn-principal" id="rgMovOk" ${dlg.ocupado ? "disabled" : ""}><i class="bi bi-check-lg"></i> Mover aquí</button></div>`;
+const filaExtra = (k, x, ico, txt, p, quitar = true, mueve = false) => `<li class="${CLASE_COLOR[colorDe(k[0], x)]}${dlg.quitar === k || dlg.inv === k || dlg.color === k || dlg.mover === k ? " abierto" : ""}${dlg.foco === k ? " foco" : ""}" data-k="${esc(k)}"><div class="rg-b-fila"><i class="bi ${ico}"></i><div class="rg-b-txt"><b>${esc(x.inv)}</b><small>${esc(txt)}</small></div>${mueve ? btnMover(k) : ""}${btnColor(k, x)}${quitar ? btnInv(k, x.inv) + btnQuitar(k, x.inv) : ""}</div>${paleta(k, x)}${mueve ? formMover(k, p) : ""}${quitar ? formInv(k, x.inv) + confQuitar(k, x.inv, p) : ""}</li>`;
 
 function pintarDlg() {
   const p = porId(dlg.id); if (!p) return;
@@ -279,16 +285,12 @@ function pintarDlg() {
     </form>` : "";
   const bienes = p.bienes.map(b => {
     const sub = [b.desc, [b.marca, b.modelo].filter(v => v && v !== "-").join(" "), b.serie && b.serie !== "-" ? "Serie " + b.serie : ""].filter(Boolean).join(" · ");
-    const k = "b:" + b.inv, abierto = dlg.mover === b.inv, quitando = dlg.quitar === k || dlg.inv === k || dlg.color === k;
+    const k = "b:" + b.inv, abierto = dlg.mover === k, quitando = dlg.quitar === k || dlg.inv === k || dlg.color === k;
     return `<li class="${abierto || quitando ? "abierto" : ""} ${CLASE_COLOR[colorDe("b", b)]}${dlg.foco === k ? " foco" : ""}" data-k="${esc(k)}"><div class="rg-b-fila"><div class="rg-b-txt"><b>${esc(b.inv)}</b>${sub ? `<small>${esc(sub)}</small>` : ""}</div>
       <button type="button" class="tv-btn rg-b-ok${b.ok ? " on" : ""}" data-ok="${esc(b.inv)}" aria-pressed="${!!b.ok}" ${dlg.ocupado ? "disabled" : ""}><i class="bi bi-check-circle${b.ok ? "-fill" : ""}"></i> ${b.ok ? "Correcto" : "Marcar correcto"}</button>
-      <button type="button" class="tv-btn rg-b-mover" data-mover="${esc(b.inv)}" aria-expanded="${abierto}"><i class="bi bi-arrow-left-right"></i> ${abierto ? "Cancelar" : "Mover"}</button>
-      ${btnColor(k, b)}${btnInv(k, b.inv)}${btnQuitar(k, b.inv)}</div>
+      ${btnMover(k)}${btnColor(k, b)}${btnInv(k, b.inv)}${btnQuitar(k, b.inv)}</div>
       ${paleta(k, b)}${formInv(k, b.inv)}${confQuitar(k, b.inv, p)}
-      ${abierto ? `<div class="rg-mover">
-        <label>Área<select id="rgMovArea">${areasOrden().map(a => `<option${a === dlg.area ? " selected" : ""}>${esc(a)}</option>`).join("")}</select></label>
-        <label>Persona que lo recibe<select id="rgMovPersona">${opcionesPersonas(dlg.area, p.id)}</select></label>
-        <button type="button" class="tv-btn tv-btn-principal" id="rgMovOk" ${dlg.ocupado ? "disabled" : ""}><i class="bi bi-check-lg"></i> Mover aquí</button></div>` : ""}</li>`;
+      ${formMover(k, p)}</li>`;
   }).join("");
   $("rgDlgCuerpo").innerHTML = `<div class="rg-d-cabeza">
       <div class="rg-d-foto">${foto}</div>
@@ -307,16 +309,16 @@ function pintarDlg() {
     <h3 class="rg-d-tit">Bienes en resguardo <small>${p.bienes.length}</small></h3>
     ${p.bienes.length ? `<ul class="rg-d-bienes">${bienes}</ul>` : `<p class="rg-vacio rg-d-vacio">No tiene bienes asignados.</p>`}
     ${p.computadoras?.length ? `<h3 class="rg-d-tit rg-d-tit-pc">Equipo de cómputo <small>${p.computadoras.length}</small></h3>
-    <ul class="rg-d-bienes rg-d-pcs">${p.computadoras.map(c => filaExtra("c:" + c.inv, c, "bi-pc-display", [c.desc, c.marca, c.modelo, c.serie && "Serie " + c.serie].filter(x => x && x !== "-").join(" · "), p, false)).join("")}</ul>` : ""}
+    <ul class="rg-d-bienes rg-d-pcs">${p.computadoras.map(c => filaExtra("c:" + c.inv, c, "bi-pc-display", [c.desc, c.marca, c.modelo, c.serie && "Serie " + c.serie].filter(x => x && x !== "-").join(" · "), p, false, true)).join("")}</ul>` : ""}
     ${nTelLista(p) ? `<h3 class="rg-d-tit rg-d-tit-tel">Teléfonos <small>${nTelLista(p)}</small></h3>
-    <ul class="rg-d-bienes rg-d-tels">${p.telefonos.map(t => filaExtra("t:" + t.inv, t, "bi-telephone-fill", telTxt(t), p)).join("")}</ul>` : ""}
+    <ul class="rg-d-bienes rg-d-tels">${p.telefonos.map(t => filaExtra("t:" + t.inv, t, "bi-telephone-fill", telTxt(t), p, true, true)).join("")}</ul>` : ""}
     ${p.mudanza?.length ? `<h3 class="rg-d-tit rg-d-tit-mud">Bienes nuevos · Mudanza <small>${p.mudanza.length}</small></h3>
     <ul class="rg-d-bienes rg-d-muds">${p.mudanza.map(m => filaExtra("m:" + m.id, m, "bi-truck", [m.desc, m.serie && m.serie !== "S/S" && "Serie " + m.serie].filter(Boolean).join(" · ") || "Capturado en Inventario · Mudanza", p)).join("")}</ul>` : ""}`;
 }
 
 function abrirPersona(id, inv, foco) {
   const p = porId(id); if (!p) return;
-  Object.assign(dlg, { id, color: null, editar: false, borrar: false, quitar: null, inv: null, foco: foco || (inv ? "b:" + inv : null), mover: inv && p.bienes.some(b => b.inv === inv) ? inv : null, area: p.area, msg: "", ok: true, ocupado: false });
+  Object.assign(dlg, { id, color: null, editar: false, borrar: false, quitar: null, inv: null, foco: foco || (inv ? "b:" + inv : null), mover: inv && p.bienes.some(b => b.inv === inv) ? "b:" + inv : null, area: p.area, msg: "", ok: true, ocupado: false });
   pintarDlg();
   const d = $("rgDlg");
   if (!d.open) { d.showModal(); document.documentElement.classList.add("con-ventana"); }
@@ -326,12 +328,15 @@ function abrirPersona(id, inv, foco) {
 const aviso = (msg, ok = true) => { dlg.msg = msg; dlg.ok = ok; };
 
 async function mover() {
-  const destino = Number($("rgMovPersona").value), o = porId(dlg.id), d = porId(destino), inv = dlg.mover;
+  const destino = Number($("rgMovPersona").value), o = porId(dlg.id), d = porId(destino), k = dlg.mover, tipo = k[0], inv = k.slice(2);
+  const lista = { b: "bienes", c: "computadoras", t: "telefonos" }[tipo];
   if (!d) { aviso("Elige a la persona que recibirá el bien.", false); return pintarDlg(); }
   dlg.ocupado = true; pintarDlg();
-  const ok = await cambiar({ tipo: "mover", ruta: "/api/resguardos/mover", cuerpo: { origen: o.id, destino, inv }, persona: o.id, texto: `Mover ${inv} de ${o.nombre} a ${d.nombre}` }, () => {
-    const i = o.bienes.findIndex(b => b.inv === inv), [b] = o.bienes.splice(i, 1);
-    d.bienes.push(b); o.por_actualizar = d.por_actualizar = true; indexar(o); indexar(d); dlg.mover = null;
+  const ok = await cambiar({ tipo: "mover", ruta: "/api/resguardos/mover", cuerpo: { origen: o.id, destino, inv, tipo }, persona: o.id, texto: `Mover ${inv} de ${o.nombre} a ${d.nombre}` }, () => {
+    const i = (o[lista] || []).findIndex(b => b.inv === inv);
+    if (i >= 0) { const [b] = o[lista].splice(i, 1); (d[lista] ||= []).push(b); }
+    if (tipo === "b") o.por_actualizar = d.por_actualizar = true;
+    indexar(o); indexar(d); dlg.mover = null;
     pintarAreas(); pintar();
   });
   dlg.ocupado = false;
