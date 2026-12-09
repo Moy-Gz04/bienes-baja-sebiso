@@ -1,0 +1,190 @@
+<script>
+(function(){
+  var rol = localStorage.getItem('rol'), yo = '';
+  try { yo = JSON.parse(atob(localStorage.getItem('token').split('.')[1].replace(/-/g,'+').replace(/_/g,'/'))).usuario; } catch(e) {}
+  if(!localStorage.getItem('token') || localStorage.getItem('area') !== 'Bienes' || (rol !== 'para-baja' && yo !== 'moy_aispuro')){ window.location.href = 'index.html'; }
+})();
+// Bienes para Baja: misma pantalla que Alta de bienes, pero con su propia base (las rutas /api/... van a /api/para-baja/...)
+window.PARA_BAJA = true;
+(function(){
+  var f = window.fetch.bind(window);
+  window.fetch = function(u, o){
+    if (typeof u === 'string') u = u.replace(/^\/api\/(bienes|nuevo)$/, '/api/para-baja/$1').replace(/^\/api\/ficha\//, '/api/para-baja/ficha/');
+    return f(u, o);
+  };
+})();
+</script>
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<link rel="icon" href="favicon.ico">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Bienes para Baja · SEBISO</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.13.1/font/bootstrap-icons.min.css">
+<link rel="stylesheet" href="css/fuente.css">
+<link rel="stylesheet" href="css/ssidebar.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.31.0/dist/tabler-icons.min.css">
+<link rel="stylesheet" href="css/encabezado-sistemas.css">
+<link rel="stylesheet" href="css/minisebiso-flotante.css">
+<link rel="stylesheet" href="css/asistente-extra.css">
+<link rel="stylesheet" href="css/personal-up.css">
+<link rel="stylesheet" href="css/bienes.css">
+</head>
+<body>
+<div id="sidebar-container"></div>
+<div class="contenido">
+<section class="tv">
+  <header class="tv-cabeza">
+    <div><p class="tv-eyebrow">Bienes para Baja</p><h1>Registro de bienes para baja</h1></div>
+    <div class="b-cabeza-der">
+      <div class="b-resumen" id="bResumen" aria-live="polite"></div>
+      <button type="button" class="tv-btn tv-btn-principal" id="bNuevo" hidden><i class="bi bi-plus-lg"></i> Agregar bien nuevo</button>
+      <button type="button" class="tv-btn tv-btn-principal" id="bGraficas"><i class="bi bi-bar-chart-line"></i> Gráficas</button>
+    </div>
+  </header>
+
+  <button type="button" class="b-grupo-actual" id="bGrupoActual" aria-expanded="false" aria-controls="bGrupos" hidden></button>
+  <div class="b-grupos" role="tablist" aria-label="Clasificación" id="bGrupos"></div>
+
+  <div class="b-barra">
+    <label class="tv-buscar"><i class="bi bi-search"></i><input type="search" id="bBuscar" placeholder="Buscar por No. inventario, descripción, marca, serie, adscripción…" aria-label="Buscar"></label>
+    <select id="bEstado" aria-label="Filtrar por estado físico"></select>
+    <select id="bFotos" aria-label="Filtrar por fotos"><option value="">Con y sin fotos</option><option value="si">Con fotos</option><option value="no">Sin fotos</option></select>
+    <select id="bFicha" aria-label="Filtrar por ficha técnica"><option value="">Con y sin ficha previa</option><option value="si">Con ficha previa</option><option value="no">Sin ficha previa</option></select>
+    <select id="bOrden" aria-label="Ordenar"><option value="inv">Orden: No. inventario</option><option value="moi">Orden: mayor M.O.I.</option><option value="fecha">Orden: más antiguos</option></select>
+  </div>
+
+  <div class="tv-tarjeta b-tarjeta">
+    <div class="b-tabla" id="bContenedor"><table id="bTabla">
+      <thead><tr><th class="b-c">Foto</th><th>No. inventario</th><th>Descripción</th><th>Clasificación</th><th class="b-c">Estado</th><th class="b-d">M.O.I.</th><th class="b-c">Ficha</th><th class="b-c b-comp-th">Comprobado</th><th class="b-c" id="bThHora" hidden>Registrado</th></tr></thead>
+      <tbody id="bCuerpo"></tbody>
+    </table></div>
+    <div class="b-pie">
+      <b id="bConteo"></b>
+    </div>
+  </div>
+
+  <dialog class="tv-dialogo b-dialogo" id="bDialogo" aria-labelledby="bTitulo">
+    <button type="button" class="b-x" data-cerrar aria-label="Cerrar"><i class="bi bi-x-lg"></i></button>
+    <form method="dialog">
+      <div class="b-ficha">
+        <figure class="b-galeria">
+          <div class="b-foto"><img id="bFoto" alt=""><span id="bSinFoto">Sin fotos de este bien</span>
+            <button type="button" class="b-flecha b-ant" id="bFotoAnt" aria-label="Foto anterior"><i class="bi bi-chevron-left"></i></button>
+            <button type="button" class="b-flecha b-sig" id="bFotoSig" aria-label="Foto siguiente"><i class="bi bi-chevron-right"></i></button>
+          </div>
+          <div class="b-miniaturas" id="bMiniaturas"></div>
+          <div class="b-capfotos" id="bCapFotos" hidden>
+            <p>Este bien no tiene fotos. Toma las 3, cada una en su cuadro; sin las 3 no se puede guardar.</p>
+            <div class="b-capcasillas" id="bCapCasillas">
+              <label><input type="file" accept="image/*" capture="environment" data-i="0"><img alt="Foto 1: frente" hidden><b class="b-cap-num">1</b><i class="bi bi-square b-cap-ico" aria-hidden="true"></i><span>Frente</span><small>Todo el bien, de frente</small></label>
+              <label><input type="file" accept="image/*" capture="environment" data-i="1"><img alt="Foto 2: costado" hidden><b class="b-cap-num">2</b><i class="bi bi-layout-sidebar-inset b-cap-ico" aria-hidden="true"></i><span>Costado</span><small>Todo el bien, de lado</small></label>
+              <label><input type="file" accept="image/*" capture="environment" data-i="2"><img alt="Foto 3: etiqueta" hidden><b class="b-cap-num">3</b><i class="bi bi-upc-scan b-cap-ico" aria-hidden="true"></i><span>Etiqueta</span><small>El número de inventario, que se lea</small></label>
+            </div>
+            <div class="b-cappie"><span id="bCapMsg" role="status"></span><button type="button" class="tv-btn tv-btn-principal" id="bCapGuardar" disabled>Faltan 3 fotos</button></div>
+          </div>
+          <button type="button" class="b-rehacer" id="bRehacer" hidden><i class="bi bi-camera"></i> Volver a tomar las fotos</button>
+        </figure>
+        <div class="b-info">
+          <p class="b-ficha-eti">Ficha técnica</p>
+          <h2 id="bTitulo"></h2>
+          <div class="b-chips" id="bChips"></div>
+          <div class="b-captura" id="bCaptura" hidden>
+            <p id="bCapturaTitulo">Capturar estatus</p>
+            <div class="b-opciones" id="bOpciones">
+              <button type="button" class="baja" data-v="Baja definitiva" aria-pressed="false">Baja definitiva</button>
+              <button type="button" class="reap" data-v="Para reaprovechamiento" aria-pressed="false">Reaprovechamiento</button>
+              <button type="button" class="dif" data-v="Propuesta DIF" aria-pressed="false">Propuesta DIF</button>
+            </div>
+            <div class="b-captura-pie"><span id="bCapturaMsg" role="status"></span><button type="button" class="b-quitar" id="bQuitar" hidden>Regresar a pendiente</button></div>
+          </div>
+          <div id="bDetalle"></div>
+          <div class="tv-dialogo-acc b-acciones">
+            <button type="button" class="tv-btn" id="bAnteriorBien"><i class="bi bi-arrow-left"></i></button>
+            <button type="button" class="tv-btn" id="bSiguienteBien"><i class="bi bi-arrow-right"></i></button>
+            <span class="b-hueco"></span>
+            <a class="tv-btn" id="bDescargar" href="#"><i class="bi bi-download"></i> PDF</a>
+            <button type="button" class="tv-btn" id="bCompletar" hidden><i class="bi bi-pencil-square"></i> Completar datos de la ficha</button>
+            <button type="button" class="tv-btn" id="bCambiarClas" hidden></button>
+            <button type="button" class="tv-btn tv-btn-principal" id="bExistencia" hidden></button>
+            <button type="button" class="tv-btn" id="bImprimir"><i class="bi bi-file-earmark-pdf"></i> Ver ficha técnica</button>
+            <button class="tv-btn tv-btn-principal">Cerrar</button>
+          </div>
+        </div>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog class="tv-dialogo b-graf" id="bGraf" aria-labelledby="bGrafTitulo">
+    <button type="button" class="b-x" data-cerrar aria-label="Cerrar"><i class="bi bi-x-lg"></i></button>
+    <div class="b-pdf-cabeza"><h2 id="bGrafTitulo">Resumen de bienes en propuesta de baja</h2>
+      <button type="button" class="tv-btn tv-btn-principal" id="bGrafCerrar">Cerrar</button></div>
+    <div class="b-graf-cuerpo" id="bGrafCuerpo"></div>
+    <div class="b-tip" id="bTip" role="tooltip" hidden></div>
+  </dialog>
+
+  <dialog class="tv-dialogo b-datosdlg" id="bDatosDlg" aria-labelledby="bDatosTitulo">
+    <button type="button" class="b-x" data-cerrar aria-label="Cerrar"><i class="bi bi-x-lg"></i></button>
+    <form id="bDatosForm" novalidate>
+      <div class="b-pdf-cabeza"><h2 id="bDatosTitulo">Completar datos de la ficha</h2></div>
+      <p class="b-datos-ayuda">Los campos marcados <span class="b-falta-eti">Falta</span> salen con “-” en la ficha. Al guardar se vuelve a generar la ficha en PDF.</p>
+      <div class="b-campos" id="bCampos"></div>
+      <div class="tv-dialogo-acc b-datos-pie"><span id="bDatosMsg" role="status"></span><span class="b-hueco"></span>
+        <button type="button" class="tv-btn" data-cerrar>Cancelar</button>
+        <button type="submit" class="tv-btn tv-btn-principal" id="bDatosGuardar"><i class="bi bi-check-lg"></i> Guardar y generar ficha</button></div>
+    </form>
+  </dialog>
+
+  <dialog class="tv-dialogo b-datosdlg" id="bNuevoDlg" aria-labelledby="bNuevoTitulo">
+    <button type="button" class="b-x" data-cerrar aria-label="Cerrar"><i class="bi bi-x-lg"></i></button>
+    <form id="bNuevoForm" novalidate>
+      <div class="b-pdf-cabeza"><h2 id="bNuevoTitulo">Agregar bien nuevo</h2></div>
+      <p class="b-datos-ayuda">No lleva No. de inventario: el sistema le asigna un consecutivo (SI-0001, SI-0002…) que sale en la ficha. La descripción, el estado físico y las 3 fotos son obligatorios. Queda como <b>Baja definitiva</b> en Bienes sin inventario, aparte de los 1,073.</p>
+      <div class="b-campos" id="bNuevoCampos">
+        <label class="b-solo-alta falta" hidden><span>No. de inventario *</span><input name="no_inventario" maxlength="30" inputmode="numeric" autocomplete="off" disabled></label>
+        <label class="a2 falta"><span>Descripción *</span><input name="descripcion" maxlength="300" required></label>
+        <label><span>Marca</span><input name="marca" maxlength="120"></label>
+        <label><span>Modelo</span><input name="modelo" maxlength="120"></label>
+        <label><span>Serie</span><input name="serie" maxlength="120"></label>
+        <label><span>Material</span><input name="material" maxlength="120"></label>
+        <label><span>Color</span><input name="color" maxlength="80"></label>
+        <label><span>Estado físico</span><select name="estado_fisico"><option value="">— Elige —</option><option>Bueno</option><option>Regular</option><option>Malo</option><option>Inservible</option></select></label>
+        <label><span>Estatus</span><input value="Baja definitiva" disabled></label>
+        <label class="a2"><span>Ubicación</span><input name="ubicacion" maxlength="300"></label>
+        <label class="a2"><span>Unidad presupuestal</span><input name="unidad_presupuestal" maxlength="300"></label>
+        <label><span>Adscripción</span><input name="adscripcion" maxlength="300"></label>
+        <label class="a3"><span>Observaciones</span><input name="caracteristicas" maxlength="1000"></label>
+      </div>
+      <div class="b-capfotos b-nuevo-fotos">
+        <p>Fotos (las 3 son obligatorias) *</p>
+        <div class="b-capcasillas" id="bNuevoCasillas">
+          <label><input type="file" accept="image/*" capture="environment" data-i="0"><img alt="Foto 1: frente" hidden><b class="b-cap-num">1</b><i class="bi bi-square b-cap-ico" aria-hidden="true"></i><span>Frente</span><small>Todo el bien, de frente</small></label>
+          <label><input type="file" accept="image/*" capture="environment" data-i="1"><img alt="Foto 2: costado" hidden><b class="b-cap-num">2</b><i class="bi bi-layout-sidebar-inset b-cap-ico" aria-hidden="true"></i><span>Costado</span><small>Todo el bien, de lado</small></label>
+          <label><input type="file" accept="image/*" capture="environment" data-i="2"><img alt="Foto 3: etiqueta" hidden><b class="b-cap-num">3</b><i class="bi bi-upc-scan b-cap-ico" aria-hidden="true"></i><span>Etiqueta</span><small>El número de inventario, que se lea</small></label>
+        </div>
+      </div>
+      <div class="tv-dialogo-acc b-datos-pie"><span id="bNuevoMsg" role="status"></span><span class="b-hueco"></span>
+        <button type="button" class="tv-btn" data-cerrar>Cancelar</button>
+        <button type="submit" class="tv-btn tv-btn-principal" id="bNuevoGuardar"><i class="bi bi-check-lg"></i> Agregar</button></div>
+    </form>
+  </dialog>
+
+  <dialog class="tv-dialogo b-pdf" id="bPdf" aria-labelledby="bPdfTitulo">
+    <button type="button" class="b-x" data-cerrar aria-label="Cerrar"><i class="bi bi-x-lg"></i></button>
+    <div class="b-pdf-cabeza"><h2 id="bPdfTitulo"></h2>
+      <a class="tv-btn" id="bPdfAbrir" target="_blank" rel="noopener"><i class="bi bi-box-arrow-up-right"></i> Abrir aparte</a>
+      <button type="button" class="tv-btn tv-btn-principal" id="bPdfCerrar">Cerrar</button></div>
+    <iframe id="bPdfMarco" title="Ficha técnica en PDF"></iframe>
+  </dialog>
+</section>
+</div>
+<div id="bImpresion" class="b-impresion" aria-hidden="true"></div>
+<script src="js/sidebar.js"></script>
+<script src="js/encabezado-sistemas.js"></script>
+<script src="js/bienes.js?v=pb1"></script>
+<script src="js/minisebiso-flotante.js"></script>
+<script src="js/asistente-extra.js"></script>
+<script src="js/asistente-ventanas.js"></script>
+</body>
+</html>

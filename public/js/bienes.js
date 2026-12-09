@@ -409,7 +409,7 @@ function imprimir() {
 document.addEventListener("DOMContentLoaded", async () => {
   $("bCuerpo").innerHTML = `<tr><td colspan="7" class="tv-vacio">Cargando bienes…</td></tr>`;
   let respuesta;
-  if (["existencia", "alta"].includes(localStorage.getItem("rol"))) { respuesta = await cargarExistencia(); if (!respuesta) return; }
+  if (["existencia", "alta"].includes(localStorage.getItem("rol")) || window.PARA_BAJA) { respuesta = await cargarExistencia(); if (!respuesta) return; }
   else {
     const r = await fetch("/api/bienes", { headers: { Authorization: "Bearer " + localStorage.getItem("token") } });
     if (r.status === 401) { location.href = "index.html"; return; }
@@ -442,6 +442,11 @@ document.addEventListener("DOMContentLoaded", async () => {
       document.querySelector("#bNuevoForm .b-datos-ayuda").innerHTML = "Captura el <b>No. de inventario</b>, la descripción, el estado físico, el estatus y las 3 fotos (obligatorios). Al guardar se genera su ficha.";
       document.querySelectorAll("#bNuevoCampos .b-solo-si").forEach(x => x.hidden = true);
       document.querySelectorAll("#bNuevoCampos .b-solo-alta").forEach(x => { x.hidden = false; const i = x.querySelector("input,select"); i.disabled = false; i.required = true; });
+      if (window.PARA_BAJA) {   // Bienes para Baja: su propia base; estado físico opcional
+        document.querySelector(".tv-eyebrow").textContent = "Bienes para Baja";
+        document.querySelector(".tv-cabeza h1").textContent = "Registro de bienes para baja";
+        document.querySelector("#bNuevoForm .b-datos-ayuda").innerHTML = "Captura el <b>No. de inventario</b>, la descripción y las 3 fotos (obligatorios). El estado físico es opcional. Queda como <b>Baja definitiva</b> y al guardar se genera su ficha.";
+      }
     }
     $("bNuevo").hidden = false; $("bNuevo").addEventListener("click", abrirNuevo);
     $("bNuevoForm").addEventListener("submit", guardarNuevo);
@@ -552,7 +557,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 // servidor la confirmó. Si el servidor la rechaza pasa a "rechazadas" y queda visible con opción de reintentar.
 const clasDe = (b) => SOLO_EXISTENCIA ? (b.clasificacion_bien || "") : b.clasificacion;
 const abrirBD = () => new Promise((ok, mal) => {
-  const r = indexedDB.open(localStorage.getItem("rol") === "alta" ? "bienes-alta" : "bienes-existencia", 1);
+  const r = indexedDB.open(window.PARA_BAJA ? "bienes-para-baja" : localStorage.getItem("rol") === "alta" ? "bienes-alta" : "bienes-existencia", 1);
   r.onupgradeneeded = () => { const d = r.result; d.createObjectStore("cola", { keyPath: "id", autoIncrement: true }); d.createObjectStore("rechazadas", { keyPath: "id" }); d.createObjectStore("datos"); };
   r.onsuccess = () => ok(r.result); r.onerror = () => mal(r.error);
 });
@@ -736,7 +741,7 @@ async function guardarNuevo(e) {
   }
   if (!datos.descripcion) { $("bNuevoMsg").textContent = "Falta la descripción."; f.descripcion.focus(); return; }
   datos.clasificacion = "Baja definitiva";
-  if (!datos.estado_fisico) { $("bNuevoMsg").textContent = "Elige el estado físico."; f.estado_fisico.focus(); return; }
+  if (!datos.estado_fisico && !window.PARA_BAJA) { $("bNuevoMsg").textContent = "Elige el estado físico."; f.estado_fisico.focus(); return; }
   const n = nuevoFotos.filter(Boolean).length;
   if (n < 3) { const fal = nuevoFotos.map((x, i) => x ? null : TOMAS[i]).filter(Boolean); $("bNuevoMsg").textContent = `Faltan fotos: ${fal.join(", ")}. Se necesitan las 3.`; return; }
   const M = window.MiniSEBISO, pregunta = SOLO_ALTA ? `¿Registro el bien ${datos.no_inventario}?` : `¿Agrego este bien sin inventario?`;

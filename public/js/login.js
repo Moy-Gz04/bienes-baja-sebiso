@@ -49,7 +49,7 @@ async function login(){
             // REDIRECCIÓN
 
             window.location.href =
-            (data.rol === 'mudanza' ? "mudanza.html" : data.rol === 'resguardos' ? "resguardos.html" : data.rol === 'entrega' ? "entrega.html" : data.rol === 'monitor' ? "monitor.html" : "bienes.html");
+            (data.rol === 'mudanza' ? "mudanza.html" : data.rol === 'resguardos' ? "resguardos.html" : data.rol === 'entrega' ? "entrega.html" : data.rol === 'monitor' ? "monitor.html" : data.rol === 'para-baja' ? "para-baja.html" : "bienes.html");
 
         }
 

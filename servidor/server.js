@@ -22,6 +22,8 @@ if (fs.existsSync(ENV_LOCAL)) {
 for (const k of ["DATABASE_URL", "JWT_SECRET"]) if (!process.env[k]) { console.error(`Falta la variable ${k}`); process.exit(1); }
 
 const sql = neon(process.env.DATABASE_URL);
+// Bienes para Baja (2026-12-09): base aparte en el mismo proyecto de Neon (DATABASE_URL_PARA_BAJA o la misma URL con la base bienes_para_baja)
+const sqlPB = neon(process.env.DATABASE_URL_PARA_BAJA || (() => { const u = new URL(process.env.DATABASE_URL); u.pathname = "/bienes_para_baja"; return u.href; })());
 const SECRETO = process.env.JWT_SECRET;
 const ESTATUS_VALIDOS = ["Baja definitiva", "Para reaprovechamiento", "Propuesta DIF"];
 
@@ -30,7 +32,7 @@ app.disable("x-powered-by");
 app.set("trust proxy", 1);
 // las fotos capturadas desde el celular llegan en un cuerpo grande; lo demás, pequeño
 const jsonChico = express.json({ limit: "100kb" }), jsonFotos = express.json({ limit: "15mb" });
-app.use((req, res, next) => (/^\/api\/(bienes\/[^/]+\/fotos|mudanza|mudanza\/\d+\/foto\/\w+|resguardos\/\d+\/foto|resguardos\/bien|nuevo)$/.test(req.path) ? jsonFotos : jsonChico)(req, res, next));
+app.use((req, res, next) => (/^\/api\/(para-baja\/nuevo|bienes\/[^/]+\/fotos|mudanza|mudanza\/\d+\/foto\/\w+|resguardos\/\d+\/foto|resguardos\/bien|nuevo)$/.test(req.path) ? jsonFotos : jsonChico)(req, res, next));
 app.use((req, res, next) => { res.set("Cache-Control", "no-store"); next(); });
 
 // Fotos tomadas en el sistema para los bienes que no tenían (3 por bien): el archivo vive en Drive, aquí solo su id
@@ -106,7 +108,7 @@ app.post("/api/auth/login", async (req, res) => {
       return res.status(401).json({ error: "Usuario o contraseña incorrectos" });
     }
     intentos.delete(ip);
-    res.json({ token: jwt.sign({ id: u.id, usuario: u.usuario, area: u.area, rol: u.rol, ...(u.unidad ? { unidad: u.unidad } : {}) }, SECRETO, { expiresIn: ["existencia", "alta"].includes(u.rol) ? "30d" : "8h" }), area: u.area, rol: u.rol });
+    res.json({ token: jwt.sign({ id: u.id, usuario: u.usuario, area: u.area, rol: u.rol, ...(u.unidad ? { unidad: u.unidad } : {}) }, SECRETO, { expiresIn: ["existencia", "alta", "para-baja"].includes(u.rol) ? "30d" : "8h" }), area: u.area, rol: u.rol });
   } catch (e) { fallo(res, e, "No se pudo iniciar sesión."); }
 });
 
@@ -123,6 +125,8 @@ function sesion(req, res, next) {
     req.soloAlta = req.usuario.rol === "alta";
     if (req.soloAlta && !(req.path === "/api/bienes" || req.path === "/api/nuevo" || /^\/api\/ficha\/[A-Za-z0-9-]+\/(enlace|estado)$/.test(req.path)))
       return res.status(403).json({ ok: false, mensaje: "Tu usuario solo registra bienes nuevos." });
+    // rol "para-baja": solo su apartado Bienes para Baja (base aparte)
+    if (req.usuario.rol === "para-baja" && !/^\/api\/para-baja\//.test(req.path)) return res.status(403).json({ ok: false, mensaje: "Tu usuario solo tiene acceso a Bienes para Baja." });
     req.soloExistencia = req.usuario.rol === "existencia" || req.soloAlta;
     if (req.soloExistencia && !(req.path === "/api/bienes" || req.path === "/api/existencia" || req.path === "/api/clasificacion" || req.path === "/api/nuevo" || req.path === "/api/monitor-existencias" || /^\/api\/ficha\/[A-Za-z0-9-]+\/(enlace|estado)$/.test(req.path)))
       return res.status(403).json({ ok: false, mensaje: "Tu usuario solo consulta bienes y confirma su existencia." });
@@ -1020,6 +1024,70 @@ app.get("/api/ficha/:inv/pdf", async (req, res) => {
     console.error("Ficha", t.inv, e.message);
     res.status(e.definitivo ? 404 : 502).send(e.definitivo ? "Este bien todavía no tiene su ficha técnica en Drive." : "Drive no respondió. Intenta de nuevo en unos segundos.");
   }
+});
+
+// ── Bienes para Baja (2026-12-09): clon del Alta de bienes, en su propia base (bienes_para_baja). Lo usan el rol "para-baja" y moy_aispuro.
+// No. de inventario obligatorio (si ya existe se reescribe), descripción y 3 fotos obligatorias; estado físico opcional; siempre Baja definitiva.
+sqlPB`CREATE TABLE IF NOT EXISTS bienes_para_baja (
+  no_inventario TEXT PRIMARY KEY, descripcion TEXT, marca TEXT, modelo TEXT, serie TEXT, material TEXT, color TEXT, ubicacion TEXT, unidad_presupuestal TEXT, adscripcion TEXT,
+  estado_fisico TEXT, caracteristicas TEXT, clasificacion TEXT NOT NULL DEFAULT 'Baja definitiva', foto_ids TEXT[] NOT NULL DEFAULT '{}',
+  quien TEXT NOT NULL, cuando TIMESTAMPTZ NOT NULL DEFAULT now(), registro_op TEXT)`.catch(e => console.error("bienes_para_baja:", e.message));
+function paraBaja(req, res, next) {
+  if (req.usuario.rol === "para-baja" || req.usuario.usuario === "moy_aispuro") return next();
+  res.status(403).json({ ok: false, mensaje: "Tu usuario no tiene acceso a Bienes para Baja." });
+}
+app.get("/api/para-baja/bienes", sesion, paraBaja, async (req, res) => {
+  try {
+    const filas = await sqlPB`SELECT * FROM bienes_para_baja ORDER BY cuando DESC`;
+    res.json({ ok: true, rol: "existencia", alta: true, para_baja: true, bienes: filas.map(({ foto_ids, quien, cuando, registro_op, ...a }) => ({ ...a, moi: 0, independiente: true, registrado_por: quien, registrado_en: new Date(cuando).toISOString(),
+      fotos: (foto_ids || []).map(id => `https://lh3.googleusercontent.com/d/${id}=w1400`), clasificacion_bien: a.clasificacion, existencia: null, tiene_pdf: true, puede_capturar_fotos: false, avisos: [], filas: [] })) });
+  } catch (e) { fallo(res, e, "No se pudieron cargar los bienes."); }
+});
+app.post("/api/para-baja/nuevo", sesion, paraBaja, async (req, res) => {
+  try {
+    const d = req.body?.datos || {}, opId = String(req.body?.opId || "").slice(0, 80);
+    const t = (k, max = 300) => String(d[k] ?? "").trim().slice(0, max) || null;
+    const inv = String(d.no_inventario ?? "").trim().toUpperCase().replace(/\s+/g, "");
+    if (!/^[A-Z0-9-]{1,30}$/.test(inv)) return res.status(400).json({ ok: false, mensaje: "Falta el No. de inventario (solo números, letras y guion)." });
+    if (!t("descripcion")) return res.status(400).json({ ok: false, mensaje: "Falta la descripción." });
+    const edo = t("estado_fisico", 40);
+    if (edo && !["Bueno", "Regular", "Malo", "Inservible"].includes(edo)) return res.status(400).json({ ok: false, mensaje: "Estado físico no válido." });
+    if (opId) { const [ya] = await sqlPB`SELECT no_inventario FROM bienes_para_baja WHERE registro_op = ${opId}`; if (ya) return res.json({ ok: true, repetido: true, no_inventario: ya.no_inventario }); }
+    const fotos = (Array.isArray(req.body?.fotos) ? req.body.fotos : []).filter(Boolean).slice(0, 3);
+    if (fotos.length < 3) return res.status(400).json({ ok: false, mensaje: "Faltan fotos: se necesitan las 3." });
+    const bytes = fotos.map(f => { const m = /^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/.exec(String(f)); return m ? Buffer.from(m[1], "base64") : null; });
+    if (bytes.some(x => !x || x.length < 2000 || x.length > 4 * 1024 * 1024 || x[0] !== 0xff || x[1] !== 0xd8)) return res.status(400).json({ ok: false, mensaje: "Alguna foto no es válida." });
+    const ids = await subirFotosDrive(bytes);
+    await sqlPB`DELETE FROM bienes_para_baja WHERE no_inventario = ${inv}`;
+    await sqlPB`INSERT INTO bienes_para_baja (no_inventario, descripcion, marca, modelo, serie, material, color, ubicacion, unidad_presupuestal, adscripcion, estado_fisico, caracteristicas, foto_ids, quien, registro_op)
+      VALUES (${inv}, ${t("descripcion")}, ${t("marca")}, ${t("modelo")}, ${t("serie")}, ${t("material")}, ${t("color")}, ${t("ubicacion")}, ${t("unidad_presupuestal")}, ${t("adscripcion")}, ${edo}, ${t("caracteristicas", 1000)},
+        ${ids}, ${req.usuario.usuario || "—"}, ${opId || null})`;
+    cachePdf.delete("pb:" + inv);
+    res.json({ ok: true, no_inventario: inv, fotos: ids.length });
+  } catch (e) { fallo(res, e, "No se pudo registrar el bien."); }
+});
+app.get("/api/para-baja/ficha/:inv/estado", sesion, paraBaja, (req, res) => res.json({ ok: true, ficha_generando: null }));
+app.get("/api/para-baja/ficha/:inv/enlace", sesion, paraBaja, (req, res) => {
+  const inv = String(req.params.inv).replace(/[^A-Za-z0-9-]/g, "");
+  res.json({ ok: true, url: `/api/para-baja/ficha/${encodeURIComponent(inv)}/pdf?t=${jwt.sign({ proposito: "ficha-pb", inv }, SECRETO, { expiresIn: "5m" })}` });
+});
+app.get("/api/para-baja/ficha/:inv/pdf", async (req, res) => {
+  let t;
+  try { t = jwt.verify(String(req.query.t || ""), SECRETO); } catch (e) { return res.status(401).send("El enlace de la ficha venció. Vuelve a abrirla desde el sistema."); }
+  if (t.proposito !== "ficha-pb" || t.inv !== req.params.inv) return res.status(401).send("Enlace no válido.");
+  try {
+    const k = "pb:" + t.inv, c = cachePdf.get(k);
+    let pdf = c && c.hasta > Date.now() ? c.bytes : null;
+    if (!pdf) {
+      const [n] = await sqlPB`SELECT * FROM bienes_para_baja WHERE no_inventario = ${t.inv}`;
+      if (!n) return res.status(404).send("El bien no existe.");
+      const fotos = await Promise.all((n.foto_ids || []).map(id => bajarImagen(urlDrive(id)).catch(e => { console.error(e.message); return null; })));
+      pdf = await fichaPdf({ ...n, padron: "Baja definitiva", estatus_contable: "M" }, fotos);
+      if (cachePdf.size > 150) cachePdf.delete(cachePdf.keys().next().value);
+      cachePdf.set(k, { bytes: pdf, hasta: Date.now() + 10 * 60000 });
+    }
+    res.set({ "Content-Type": "application/pdf", "Content-Disposition": `inline; filename="FICHA_${t.inv}.pdf"`, "Cache-Control": "no-store" }).send(pdf);
+  } catch (e) { console.error("Ficha para baja", t.inv, e.message); res.status(502).send("No se pudo armar la ficha. Intenta de nuevo en unos segundos."); }
 });
 
 // El asistente guarda su apariencia en el navegador; aquí solo se responde para que no marque error

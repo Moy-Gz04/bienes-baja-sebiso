@@ -11,10 +11,13 @@ const PAGINAS_TODAS = [
     { nombre:"Bienes", ruta:"bienes.html" },
     { nombre:"Resguardos", ruta:"resguardos.html" },
     { nombre:"Inventario - Mudanza", ruta:"mudanza.html" },
+    { nombre:"Bienes para Baja", ruta:"para-baja.html" },
     { nombre:"Monitor", ruta:"monitor.html" },
 ];
-const ROL_PAGINA = { mudanza: 'mudanza.html', resguardos: 'resguardos.html', existencia: 'bienes.html', alta: 'bienes.html', monitor: 'monitor.html' }[localStorage.getItem('rol')];
-const PAGINAS = ROL_PAGINA ? PAGINAS_TODAS.filter(p => p.ruta === ROL_PAGINA) : PAGINAS_TODAS.filter(p => p.ruta !== "monitor.html");
+const ROL_PAGINA = { mudanza: 'mudanza.html', resguardos: 'resguardos.html', existencia: 'bienes.html', alta: 'bienes.html', monitor: 'monitor.html', 'para-baja': 'para-baja.html' }[localStorage.getItem('rol')];
+// Bienes para Baja: solo el rol para-baja y el perfil moy_aispuro
+const USUARIO_ACTUAL = (() => { try { return JSON.parse(atob(localStorage.getItem('token').split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).usuario || ''; } catch (e) { return ''; } })();
+const PAGINAS = ROL_PAGINA ? PAGINAS_TODAS.filter(p => p.ruta === ROL_PAGINA) : PAGINAS_TODAS.filter(p => p.ruta !== "monitor.html" && (p.ruta !== "para-baja.html" || USUARIO_ACTUAL === "moy_aispuro"));
 
 
 /* =========================
@@ -48,6 +51,15 @@ const ICONOS_MENU = {
             <path d="M14 10h4l4 3v4h-8"/>
             <circle cx="6" cy="18" r="1.8"/>
             <circle cx="17" cy="18" r="1.8"/>
+        </svg>
+    `,
+
+    "Bienes para Baja": `
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none"
+            stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 8 12 3 3 8l9 5 9-5Z"/>
+            <path d="M3 8v8l9 5 9-5V8"/>
+            <path d="m9 15 6 0"/>
         </svg>
     `,
 
