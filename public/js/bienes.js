@@ -280,6 +280,7 @@ function verFicha(inv) {
   $("bDescargar").hidden = $("bImprimir").hidden = SOLO_CAPTURA || !b.tiene_pdf;
   if (SOLO_EXISTENCIA) $("bDescargar").hidden = true;   // solo consulta: sin confirmar, regresar ni cambiar clasificación
   $("bCompletar").hidden = SOLO_CAPTURA || SOLO_COMPROBAR || SOLO_EXISTENCIA;
+  if ($("bEditarPB")) $("bEditarPB").hidden = !window.PARA_BAJA || !b.tiene_pdf;   // Bienes para Baja: editar el registro ya guardado
   if (b.ficha_generando && b.ficha_generando.estado === "generando") vigilarFicha(b);
   $("bCaptura").hidden = !b.pendiente;
   if (b.pendiente) {
@@ -533,6 +534,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   });
   $("bCapGuardar").addEventListener("click", guardarCaptura);
   $("bCompletar").addEventListener("click", abrirDatos);
+  if ($("bEditarPB")) $("bEditarPB").addEventListener("click", () => abrirEditar(estado.abierto));
   $("bDatosForm").addEventListener("submit", guardarDatos);
   $("bCampos").addEventListener("input", (e) => { const l = e.target.closest("label"); if (l) { l.classList.toggle("cambiado", e.target.value.trim() !== e.target.dataset.orig); l.classList.toggle("falta", !e.target.value.trim()); } });
   $("bRehacer").addEventListener("click", () => { captura.rehacer = true; captura.fotos = [null, null, null]; pintarCaptura(); });
@@ -718,6 +720,7 @@ function pintarNuevoFotos() {
   });
 }
 function abrirNuevo() {
+  modoEdicion(null);
   $("bNuevoForm").reset(); nuevoFotos = [null, null, null]; pintarNuevoFotos();
   $("bNuevoCampos").querySelectorAll("[required]").forEach(i => i.closest("label").classList.add("falta"));
   $("bNuevoMsg").textContent = ""; $("bNuevoGuardar").disabled = false;
@@ -733,8 +736,58 @@ function agregarNuevoLocal(op) {
   b.indice = norm([b.no_inventario, b.descripcion, b.marca, b.modelo, b.serie, b.adscripcion, b.unidad_presupuestal, b.ubicacion, b.material, b.color, b.caracteristicas].join(" "));
   BIENES.push(b);
 }
+// ── Bienes para Baja: editar un registro con la misma ventana de registro (fotos: se quedan las que tiene, salvo las que se vuelvan a tomar)
+let editando = null, textosNuevo = null;
+function modoEdicion(b) {
+  const f = $("bNuevoForm"), ayuda = f.querySelector(".b-datos-ayuda");
+  if (!textosNuevo) textosNuevo = { titulo: $("bNuevoTitulo").textContent, ayuda: ayuda.innerHTML, boton: $("bNuevoGuardar").innerHTML };
+  editando = b;
+  $("bNuevoTitulo").textContent = b ? `Editar registro · ${b.no_inventario}` : textosNuevo.titulo;
+  ayuda.innerHTML = b ? "Corrige lo que haga falta. Para cambiar una foto, vuelve a tomarla en su cuadro; las demás se quedan como están. Al guardar se vuelve a generar la ficha." : textosNuevo.ayuda;
+  $("bNuevoGuardar").innerHTML = b ? `<i class="bi bi-check-lg"></i> Guardar cambios` : textosNuevo.boton;
+}
+function abrirEditar(b) {
+  if (!b) return;
+  modoEdicion(b);
+  const f = $("bNuevoForm"); f.reset();
+  [...f.elements].forEach(el => { if (el.name && el.type !== "file" && !el.disabled) el.value = b[el.name] ?? ""; });
+  nuevoFotos = [0, 1, 2].map(i => b.fotos[i] || null); pintarNuevoFotos();
+  $("bNuevoCampos").querySelectorAll("[required]").forEach(i => i.closest("label").classList.toggle("falta", !i.value.trim()));
+  $("bNuevoMsg").textContent = ""; $("bNuevoGuardar").disabled = false;
+  abrir($("bNuevoDlg"));
+  setTimeout(() => f.descripcion.focus(), 50);
+}
+async function guardarEdicion() {
+  const b = editando, f = $("bNuevoForm"), datos = {};
+  [...f.elements].forEach(el => { if (el.name && el.type !== "file") datos[el.name] = el.value.trim(); });
+  datos.no_inventario = (datos.no_inventario || "").toUpperCase().replace(/\s+/g, "");
+  if (!datos.no_inventario) { $("bNuevoMsg").textContent = "Falta el No. de inventario."; f.no_inventario.focus(); return; }
+  if (!datos.descripcion) { $("bNuevoMsg").textContent = "Falta la descripción."; f.descripcion.focus(); return; }
+  if (nuevoFotos.some(x => !x)) { $("bNuevoMsg").textContent = "Faltan fotos: se necesitan las 3."; return; }
+  const fotos = nuevoFotos.map(x => String(x).startsWith("data:") ? x : null), cambiadas = fotos.filter(Boolean).length;
+  const M = window.MiniSEBISO, pregunta = `¿Guardo los cambios del bien ${datos.no_inventario}?`;
+  const detalle = `${datos.descripcion}${datos.no_inventario !== b.no_inventario ? ` · No. ${b.no_inventario} → ${datos.no_inventario}` : ""}${cambiadas ? ` · ${cambiadas} foto${cambiadas > 1 ? "s" : ""} nueva${cambiadas > 1 ? "s" : ""}` : ""}`;
+  const si = M && M.preguntar && !M.apagado
+    ? await M.preguntar({ titulo: "Editar registro", pregunta, detalle, btnOk: "Sí, guardar", iconoOk: "ti-check", textoOk: "Guardo los cambios…", estiloOk: "dorado", btnCancel: "Cancelar", saludoOk: "¡Listo!", saludoCancel: "¡Va!", textoCancel: "Sigue editando." })
+    : confirm(pregunta);
+  if (!si) return;
+  $("bNuevoGuardar").disabled = true; $("bNuevoMsg").textContent = cambiadas ? "Subiendo fotos y guardando…" : "Guardando…";
+  try {
+    const r = await fetch("/api/para-baja/editar", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + localStorage.getItem("token") }, body: JSON.stringify({ original: b.no_inventario, datos, fotos }) });
+    if (r.status === 401) { location.href = "index.html"; return; }
+    const d = await r.json().catch(() => ({}));
+    if (!d.ok) { $("bNuevoMsg").textContent = d.mensaje || "No se pudo guardar."; $("bNuevoGuardar").disabled = false; return; }
+    Object.keys(datos).forEach(k => { b[k] = datos[k] || null; });
+    b.no_inventario = d.no_inventario; b.fotos = d.fotos;
+    b.indice = norm([b.no_inventario, b.descripcion, b.marca, b.modelo, b.serie, b.adscripcion, b.unidad_presupuestal, b.ubicacion, b.material, b.color, b.caracteristicas].join(" "));
+    await guardarCopia();
+    cerrar($("bNuevoDlg")); modoEdicion(null);
+    pintar(); verFicha(b.no_inventario);
+  } catch (x) { $("bNuevoMsg").textContent = "Sin conexión. Intenta de nuevo."; $("bNuevoGuardar").disabled = false; }
+}
 async function guardarNuevo(e) {
   e.preventDefault();
+  if (editando) return guardarEdicion();
   const f = $("bNuevoForm"), datos = {};
   [...f.elements].forEach(el => { if (el.name && el.type !== "file") datos[el.name] = el.value.trim(); });
   if (SOLO_ALTA) {

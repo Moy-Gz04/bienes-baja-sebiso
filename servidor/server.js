@@ -33,7 +33,7 @@ app.disable("x-powered-by");
 app.set("trust proxy", 1);
 // las fotos capturadas desde el celular llegan en un cuerpo grande; lo demás, pequeño
 const jsonChico = express.json({ limit: "100kb" }), jsonFotos = express.json({ limit: "15mb" });
-app.use((req, res, next) => (/^\/api\/(vehiculos(\/\d+)?|para-baja\/nuevo|bienes\/[^/]+\/fotos|mudanza|mudanza\/\d+\/foto\/\w+|resguardos\/\d+\/foto|resguardos\/bien|nuevo)$/.test(req.path) ? jsonFotos : jsonChico)(req, res, next));
+app.use((req, res, next) => (/^\/api\/(vehiculos(\/\d+)?|para-baja\/(nuevo|editar)|bienes\/[^/]+\/fotos|mudanza|mudanza\/\d+\/foto\/\w+|resguardos\/\d+\/foto|resguardos\/bien|nuevo)$/.test(req.path) ? jsonFotos : jsonChico)(req, res, next));
 app.use((req, res, next) => { res.set("Cache-Control", "no-store"); next(); });
 
 // Fotos tomadas en el sistema para los bienes que no tenían (3 por bien): el archivo vive en Drive, aquí solo su id
@@ -1068,6 +1068,36 @@ app.post("/api/para-baja/nuevo", sesion, paraBaja, async (req, res) => {
     cachePdf.delete("pb:" + inv);
     res.json({ ok: true, no_inventario: inv, fotos: ids.length });
   } catch (e) { fallo(res, e, "No se pudo registrar el bien."); }
+});
+// Editar un registro (2026-12-09): datos y, si se mandan, fotos nuevas por casilla (null = se queda la que tenía). Puede cambiar el No. de inventario.
+app.post("/api/para-baja/editar", sesion, paraBaja, async (req, res) => {
+  try {
+    const d = req.body?.datos || {}, orig = String(req.body?.original ?? "").trim().toUpperCase();
+    const t = (k, max = 300) => String(d[k] ?? "").trim().slice(0, max) || null;
+    const inv = String(d.no_inventario ?? "").trim().toUpperCase().replace(/\s+/g, "");
+    if (!/^[A-Z0-9-]{1,30}$/.test(inv)) return res.status(400).json({ ok: false, mensaje: "Falta el No. de inventario (solo números, letras y guion)." });
+    if (!t("descripcion")) return res.status(400).json({ ok: false, mensaje: "Falta la descripción." });
+    const edo = t("estado_fisico", 40);
+    if (edo && !["Bueno", "Regular", "Malo", "Inservible"].includes(edo)) return res.status(400).json({ ok: false, mensaje: "Estado físico no válido." });
+    const [actual] = await sqlPB`SELECT foto_ids FROM bienes_para_baja WHERE no_inventario = ${orig}`;
+    if (!actual) return res.status(404).json({ ok: false, mensaje: "Ese registro ya no existe." });
+    if (inv !== orig) { const [ya] = await sqlPB`SELECT 1 FROM bienes_para_baja WHERE no_inventario = ${inv}`; if (ya) return res.status(409).json({ ok: false, mensaje: `Ya hay un bien registrado con el No. ${inv}.` }); }
+    const entrada = (Array.isArray(req.body?.fotos) ? req.body.fotos : []).slice(0, 3);
+    const ids = [0, 1, 2].map(i => (actual.foto_ids || [])[i] || null), nuevas = [];
+    for (let i = 0; i < 3; i++) {
+      if (!entrada[i]) continue;
+      const m = /^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/.exec(String(entrada[i])), x = m ? Buffer.from(m[1], "base64") : null;
+      if (!x || x.length < 2000 || x.length > 4 * 1024 * 1024 || x[0] !== 0xff || x[1] !== 0xd8) return res.status(400).json({ ok: false, mensaje: "Alguna foto no es válida." });
+      nuevas.push([i, x]);
+    }
+    if (nuevas.length) { const sub = await subirFotosDrive(nuevas.map(n => n[1])); nuevas.forEach(([i], k) => { ids[i] = sub[k]; }); }
+    if (ids.some(x => !x)) return res.status(400).json({ ok: false, mensaje: "Faltan fotos: se necesitan las 3." });
+    await sqlPB`UPDATE bienes_para_baja SET no_inventario = ${inv}, descripcion = ${t("descripcion")}, marca = ${t("marca")}, modelo = ${t("modelo")}, serie = ${t("serie")}, material = ${t("material")}, color = ${t("color")},
+      ubicacion = ${t("ubicacion")}, unidad_presupuestal = ${t("unidad_presupuestal")}, adscripcion = ${t("adscripcion")}, estado_fisico = ${edo}, caracteristicas = ${t("caracteristicas", 1000)}, foto_ids = ${ids}
+      WHERE no_inventario = ${orig}`;
+    cachePdf.delete("pb:" + orig); cachePdf.delete("pb:" + inv);
+    res.json({ ok: true, no_inventario: inv, fotos: ids.map(id => `https://lh3.googleusercontent.com/d/${id}=w1400`) });
+  } catch (e) { fallo(res, e, "No se pudo guardar el cambio."); }
 });
 app.get("/api/para-baja/ficha/:inv/estado", sesion, paraBaja, (req, res) => res.json({ ok: true, ficha_generando: null }));
 app.get("/api/para-baja/ficha/:inv/enlace", sesion, paraBaja, (req, res) => {
