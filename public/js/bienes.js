@@ -115,9 +115,11 @@ function pintar() {
       <td class="b-c"><button type="button" class="p-icono b-ver" title="Ver ficha técnica" aria-label="Ver ficha técnica del ${esc(b.no_inventario)}"><i class="bi bi-file-earmark-text"></i></button></td>
       ${SOLO_CAPTURA ? "" : `<td class="b-c b-comp">${SOLO_EXISTENCIA ? botonExistencia(b) : comprobacion(b)}</td>`}
       ${conHora ? `<td class="b-c b-hora">${b.registrado_en ? `<span class="b-hora-f">${esc(horaLocal(b.registrado_en).slice(0,10))}</span><span class="b-hora-h"><i class="bi bi-clock"></i> ${esc(horaLocal(b.registrado_en).slice(11))}</span>` : "—"}</td>` : ""}
-    </tr>`).join("") + (lista.length > estado.limite ? `<tr class="b-mas"><td colspan="${conHora ? 9 : 8}" class="tv-vacio"><button type="button" class="btn" data-mas>Ver más (${(lista.length - estado.limite).toLocaleString("es-MX")} restantes)</button></td></tr>` : "") || `<tr><td colspan="${conHora ? 9 : 8}" class="tv-vacio">Ningún bien coincide con la búsqueda.</td></tr>`;
+    </tr>`).join("") + (lista.length > estado.limite ? `<tr class="b-mas"><td colspan="8" class="tv-vacio"><button type="button" class="btn" data-mas>Ver más (${(lista.length - estado.limite).toLocaleString("es-MX")} restantes)</button></td></tr>` : "") || `<tr><td colspan="8" class="tv-vacio">Ningún bien coincide con la búsqueda.</td></tr>`;
   $("bConteo").textContent = `${lista.length.toLocaleString("es-MX")} ${lista.length === 1 ? "bien" : "bienes"}`;
   const total = lista.reduce((s, b) => s + (b.moi || 0), 0);
+  // Bienes para Baja: un solo contador discreto con el total
+  if (window.PARA_BAJA) { $("bResumen").innerHTML = `<span class="pb-total">Total de bienes <b>${BIENES.length.toLocaleString("es-MX")}</b></span>`; return; }
   if (SOLO_EXISTENCIA) { const c = lista.filter(b => b.existencia).length; $("bResumen").innerHTML = `<span><b>${lista.length.toLocaleString("es-MX")}</b> bienes</span><span><b>${c.toLocaleString("es-MX")}</b> confirmados</span><span><b>${(lista.length - c).toLocaleString("es-MX")}</b> por confirmar</span>`; return; }
   $("bResumen").innerHTML = `<span><b>${lista.length.toLocaleString("es-MX")}</b> bienes</span><span><b>${pesos(total)}</b> valor M.O.I.</span><span><b>${lista.filter(b => b.fotos.length).length.toLocaleString("es-MX")}</b> con fotos</span><span><b>${lista.filter(b => b.ficha).length.toLocaleString("es-MX")}</b> con ficha previa</span>`;
 }

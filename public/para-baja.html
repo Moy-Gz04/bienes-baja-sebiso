@@ -30,6 +30,14 @@ window.PARA_BAJA = true;
 <link rel="stylesheet" href="css/asistente-extra.css">
 <link rel="stylesheet" href="css/personal-up.css">
 <link rel="stylesheet" href="css/bienes.css">
+<style>
+/* Bienes para Baja: sin tarjetas de grupo ni contadores grandes; solo el total junto a Registrar bien */
+.b-grupos, #bGrupoActual{ display:none !important; }
+.b-cabeza-der{ align-items:center; }
+#bResumen{ display:flex !important; gap:0; }
+.pb-total{ display:inline-flex; align-items:center; gap:7px; padding:5px 12px; border:1px solid var(--borde, #E8DED2); border-radius:999px; background:#FBF7F2; font-size:11.5px; font-weight:600; color:var(--txt2, #6b5a55); white-space:nowrap; }
+#bResumen .pb-total b{ display:inline; font-size:12.5px; font-weight:800; color:var(--g, #611232); }
+</style>
 </head>
 <body>
 <div id="sidebar-container"></div>
@@ -182,7 +190,7 @@ window.PARA_BAJA = true;
 <div id="bImpresion" class="b-impresion" aria-hidden="true"></div>
 <script src="js/sidebar.js"></script>
 <script src="js/encabezado-sistemas.js"></script>
-<script src="js/bienes.js?v=pb1"></script>
+<script src="js/bienes.js?v=pb2"></script>
 <script src="js/minisebiso-flotante.js"></script>
 <script src="js/asistente-extra.js"></script>
 <script src="js/asistente-ventanas.js"></script>
