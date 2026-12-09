@@ -163,3 +163,5 @@
 .vh-casilla .vh-gal i{ font-size:12px; }
 .vh-casilla.lista b{ display:block; position:absolute; top:7px; left:8px; z-index:1; padding:2px 9px; border-radius:999px; background:rgba(32,16,23,.72); color:#fff; font-size:11px; }
 .vh-casilla.lista.req::after{ display:none; }
+
+.vh-inv{ display:block; margin-top:3px; font-size:10.5px; font-weight:600; color:var(--txt2); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }

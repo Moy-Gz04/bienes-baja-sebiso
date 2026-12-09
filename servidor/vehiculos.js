@@ -38,9 +38,12 @@ function registrarVehiculos(app, { sesion, jwt, SECRETO, subirFotosDrive, bajarI
     for (const [k, max] of Object.entries(CAMPOS)) x[k] = String(d[k] ?? "").trim().slice(0, max) || null;
     if (x.placas) x.placas = x.placas.toUpperCase().replace(/\s+/g, "");
     if (x.serie_vin) x.serie_vin = x.serie_vin.toUpperCase().replace(/\s+/g, "");
+    if (x.no_inventario) x.no_inventario = x.no_inventario.toUpperCase().replace(/\s+/g, "");
     const regimen = String(d.regimen || "");
     if (!REGIMENES.includes(regimen)) return { error: "Elige si es Arrendado, Propio o Comodato." };
     if (!x.placas) return { error: "Faltan las placas (si no tiene, escribe S/P)." };
+    if (!x.no_inventario) return { error: "Falta el No. de inventario." };
+    if (!/^[A-Z0-9/-]{1,30}$/.test(x.no_inventario)) return { error: "El No. de inventario lleva solo números, letras, guion o diagonal." };
     if (!x.marca) return { error: "Falta la marca." };
     if (x.modelo_anio && !/^\d{4}$/.test(x.modelo_anio)) return { error: "El modelo (año) lleva 4 números." };
     const km = String(d.kilometraje ?? "").replace(/[,\s]/g, "");
@@ -67,6 +70,8 @@ function registrarVehiculos(app, { sesion, jwt, SECRETO, subirFotosDrive, bajarI
   const placasRepetidas = async (placas, id) => placas && placas !== "S/P"
     ? (await sqlV`SELECT id FROM vehiculos WHERE placas = ${placas} AND id <> ${id || 0}`).length > 0 : false;
 
+  const inventarioRepetido = async (inv, id) => (await sqlV`SELECT id FROM vehiculos WHERE no_inventario = ${inv} AND id <> ${id || 0}`).length > 0;
+
   app.get("/api/vehiculos", sesion, acceso, async (req, res) => {
     try { res.json({ ok: true, vehiculos: (await sqlV`SELECT * FROM vehiculos ORDER BY cuando DESC`).map(aFront) }); }
     catch (e) { fallo(res, e, "No se pudieron cargar los vehículos."); }
@@ -81,6 +86,7 @@ function registrarVehiculos(app, { sesion, jwt, SECRETO, subirFotosDrive, bajarI
       const faltan = OBLIGATORIAS.filter(k => !f.fotos[k]).concat(v.golpes && !f.fotos.golpes ? ["golpes"] : []);
       if (faltan.length) return res.status(400).json({ ok: false, mensaje: "Faltan fotos: " + faltan.join(", ") + "." });
       if (await placasRepetidas(v.placas)) return res.status(400).json({ ok: false, mensaje: `Ya hay un vehículo con las placas ${v.placas}.` });
+      if (await inventarioRepetido(v.no_inventario)) return res.status(400).json({ ok: false, mensaje: `Ya hay un vehículo con el No. de inventario ${v.no_inventario}.` });
       const fotos = await subir(f.fotos);
       const [fila] = await sqlV.query(
         `INSERT INTO vehiculos (regimen, ${Object.keys(CAMPOS).join(", ")}, kilometraje, golpes, revision, fotos, quien, registro_op)
@@ -100,6 +106,7 @@ function registrarVehiculos(app, { sesion, jwt, SECRETO, subirFotosDrive, bajarI
       const fotos = { ...(prev.fotos || {}) }; quitar.forEach(k => delete fotos[k]);
       if (v.golpes && !fotos.golpes && !f.fotos.golpes) return res.status(400).json({ ok: false, mensaje: "Falta la foto de los golpes." });
       if (await placasRepetidas(v.placas, id)) return res.status(400).json({ ok: false, mensaje: `Ya hay otro vehículo con las placas ${v.placas}.` });
+      if (await inventarioRepetido(v.no_inventario, id)) return res.status(400).json({ ok: false, mensaje: `Ya hay otro vehículo con el No. de inventario ${v.no_inventario}.` });
       Object.assign(fotos, await subir(f.fotos));
       const [fila] = await sqlV.query(
         `UPDATE vehiculos SET regimen = $1, ${Object.keys(CAMPOS).map((k, i) => `${k} = $${i + 2}`).join(", ")},

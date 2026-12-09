@@ -21,7 +21,7 @@
 <link rel="stylesheet" href="css/asistente-extra.css">
 <link rel="stylesheet" href="css/asistente-chat.css?v=1">
 <link rel="stylesheet" href="css/personal-up.css">
-<link rel="stylesheet" href="css/vehiculos.css?v=2">
+<link rel="stylesheet" href="css/vehiculos.css?v=3">
 </head>
 <body>
 <div id="sidebar-container"></div>
@@ -67,6 +67,7 @@
         </div>
         <div class="vh-campos">
           <label class="req"><span>Placas *</span><input name="placas" maxlength="20" autocomplete="off" placeholder="Si no tiene: S/P"></label>
+          <label class="req"><span>No. de inventario *</span><input name="no_inventario" maxlength="30" autocomplete="off"></label>
           <label class="req"><span>Marca *</span><input name="marca" maxlength="80" list="vMarcas"></label>
           <label><span>Línea / submarca</span><input name="linea" maxlength="80" placeholder="Ej. Aveo, NP300"></label>
           <label><span>Modelo (año)</span><input name="modelo_anio" maxlength="4" inputmode="numeric" placeholder="2020"></label>
@@ -75,7 +76,6 @@
           <label><span>No. de serie (VIN)</span><input name="serie_vin" maxlength="40" autocomplete="off"></label>
           <label><span>No. de motor</span><input name="no_motor" maxlength="40" autocomplete="off"></label>
           <label><span>Combustible</span><select name="combustible"><option value="">— Elige —</option><option>Gasolina</option><option>Diésel</option><option>Gas LP</option><option>Híbrido</option><option>Eléctrico</option></select></label>
-          <label><span>No. de inventario</span><input name="no_inventario" maxlength="30" autocomplete="off"></label>
           <label><span>No. económico</span><input name="no_economico" maxlength="30" autocomplete="off"></label>
         </div>
         <datalist id="vMarcas"><option>Chevrolet</option><option>Nissan</option><option>Volkswagen</option><option>Ford</option><option>Toyota</option><option>Dodge</option><option>RAM</option><option>Kia</option><option>Hyundai</option><option>Mazda</option><option>Honda</option><option>Mitsubishi</option><option>Renault</option><option>Italika</option></datalist>
@@ -163,7 +163,7 @@
 </div>
 <script src="js/sidebar.js"></script>
 <script src="js/encabezado-sistemas.js"></script>
-<script src="js/vehiculos.js?v=2"></script>
+<script src="js/vehiculos.js?v=3"></script>
 <script src="js/minisebiso-flotante.js"></script>
 <script src="js/asistente-extra.js"></script>
 <script src="js/asistente-ventanas.js"></script>

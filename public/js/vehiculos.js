@@ -47,7 +47,7 @@ function pintar() {
     const [f, h] = fecha(v.cuando);
     return `<tr data-id="${v.id}">
       <td class="c">${v.fotos_url.frente ? `<img class="vh-mini" src="${esc(v.fotos_url.frente)}" alt="" loading="lazy">` : `<span class="vh-mini"></span>`}</td>
-      <td><span class="vh-placas">${esc(v.placas)}</span></td>
+      <td><span class="vh-placas">${esc(v.placas)}</span>${v.no_inventario ? `<small class="vh-inv">Inv. ${esc(v.no_inventario)}</small>` : ""}</td>
       <td class="vh-veh"><b>${esc([v.marca, v.linea].filter(Boolean).join(" "))}${v.modelo_anio ? ` <small style="display:inline">${esc(v.modelo_anio)}</small>` : ""}</b><small>${esc([v.tipo, v.color, v.no_economico ? "Eco. " + v.no_economico : ""].filter(Boolean).join(" · ") || "—")}</small></td>
       <td class="vh-res"><span>${esc(v.resguardante || "—")}</span><small>${esc(v.unidad_presupuestal || (v.regimen !== "Propio" ? v.arrendadora : "") || "")}</small></td>
       <td class="d">${v.kilometraje !== null && v.kilometraje !== undefined ? Number(v.kilometraje).toLocaleString("es-MX") + " km" : "—"}</td>
@@ -142,6 +142,11 @@ function validarPaso(n) {
     const sinReg = !f.regimen.value; document.querySelector(".vh-regimen").classList.toggle("falta", sinReg);
     if (sinReg) return "Elige si es Arrendado, Propio o Comodato.";
     marca(f.placas, !f.placas.value.trim()); if (!f.placas.value.trim()) { f.placas.focus(); return "Faltan las placas (si no tiene, escribe S/P)."; }
+    const inv = f.no_inventario.value.trim().toUpperCase().replace(/\s+/g, "");
+    marca(f.no_inventario, !inv || !/^[A-Z0-9/-]{1,30}$/.test(inv));
+    if (!inv) { f.no_inventario.focus(); return "Falta el No. de inventario."; }
+    if (!/^[A-Z0-9/-]{1,30}$/.test(inv)) { f.no_inventario.focus(); return "El No. de inventario lleva solo números, letras, guion o diagonal."; }
+    if (VEH.some(v => v.no_inventario === inv && v.id !== form.editando?.id)) { f.no_inventario.focus(); return `Ya hay un vehículo con el No. de inventario ${inv}.`; }
     marca(f.marca, !f.marca.value.trim()); if (!f.marca.value.trim()) { f.marca.focus(); return "Falta la marca."; }
     const a = f.modelo_anio.value.trim(); marca(f.modelo_anio, a && !/^\d{4}$/.test(a)); if (a && !/^\d{4}$/.test(a)) { f.modelo_anio.focus(); return "El modelo (año) lleva 4 números."; }
     const p = f.placas.value.trim().toUpperCase().replace(/\s+/g, "");
