@@ -76,3 +76,5 @@
 .mu-form.editando{ border-color:var(--g); box-shadow:0 0 0 3px rgba(95,33,50,.1); }
 .mu-editando{ display:flex; align-items:center; gap:6px; margin:0 0 6px; padding:6px 10px; border-radius:8px; background:#F3E3E8; color:var(--g); font-size:12px; font-weight:700; }
 .mu-editando[hidden]{ display:none; }
+.mu-aviso-inv{ display:block; margin-top:4px; font-size:12px; font-weight:600; line-height:1.3; color:#C0392B; }
+.mu-aviso-inv[hidden]{ display:none; }
