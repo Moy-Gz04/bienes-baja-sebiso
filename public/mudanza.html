@@ -31,6 +31,7 @@ if(localStorage.getItem('rol') === 'resguardos'){ window.location.href = 'resgua
   </header>
 
   <form id="muForm" class="mu-form" autocomplete="off" novalidate>
+    <p class="mu-editando" id="muEditando" hidden><i class="bi bi-pencil-square"></i> Editando <b id="muEditandoInv"></b></p>
     <p class="mu-unidad" id="muUnidadTxt" hidden></p>
     <div class="mu-campos">
       <label class="mu-ancho" id="muUnidadW" hidden>Unidad presupuestal<select id="muUnidad"></select></label>
@@ -41,11 +42,11 @@ if(localStorage.getItem('rol') === 'resguardos'){ window.location.href = 'resgua
       <label>Cargo<input id="muCargo" maxlength="120" required></label>
     </div>
     <div class="mu-tomas" id="muTomas">
-      <div class="mu-toma" data-k="frente"><button type="button" class="mu-foto"></button><input type="file" accept="image/*" capture="environment" hidden></div>
-      <div class="mu-toma" data-k="lado"><button type="button" class="mu-foto"></button><input type="file" accept="image/*" capture="environment" hidden></div>
-      <div class="mu-toma" data-k="etiqueta"><button type="button" class="mu-foto"></button><input type="file" accept="image/*" capture="environment" hidden></div>
+      <div class="mu-toma" data-k="frente"><button type="button" class="mu-foto"></button><input type="file" accept="image/*" capture="environment" hidden><button type="button" class="mu-gal"><i class="bi bi-images"></i> Galería</button></div>
+      <div class="mu-toma" data-k="lado"><button type="button" class="mu-foto"></button><input type="file" accept="image/*" capture="environment" hidden><button type="button" class="mu-gal"><i class="bi bi-images"></i> Galería</button></div>
+      <div class="mu-toma" data-k="etiqueta"><button type="button" class="mu-foto"></button><input type="file" accept="image/*" capture="environment" hidden><button type="button" class="mu-gal"><i class="bi bi-images"></i> Galería</button></div>
     </div>
-    <p class="mu-tip">Toca un cuadro para tomar la foto o arrastra fotos aquí. Arrastra una sobre otra para cambiarlas de lugar.</p>
+    <p class="mu-tip">Toca un cuadro para tomar la foto, usa «Galería» para elegir una guardada o arrastra fotos aquí. Arrastra una sobre otra para cambiarlas de lugar.</p>
     <p class="mu-msg" id="muMsg" role="status"></p>
     <div class="mu-acciones"><button type="submit" class="mu-guardar" id="muGuardar"><i class="bi bi-check2-circle"></i> Guardar bien</button><button type="button" class="mu-limpiar" id="muLimpiar">Limpiar</button></div>
   </form>
