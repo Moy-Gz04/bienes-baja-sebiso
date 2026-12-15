@@ -785,7 +785,8 @@ async function yaEnResguardos(inv, excluirGeneral) {
   return r ? `El No. de inventario ${inv} ya está registrado en ${r.origen}${r.quien ? " (" + r.quien + ")" : ""}. No se puede volver a registrar.` : null;
 }
 
-function rutasCaptura(nombre, tabla, permitido, revisarDuplicado) {
+function rutasCaptura(nombre, tabla, permitido, revisarDuplicado, soloAgrega = () => false) {
+  // soloAgrega(usuario): captura y completa fotos faltantes, pero no edita, no borra y no reemplaza fotos
   const base = "/api/" + nombre, q = (texto, params) => sql.query(texto.replace(/\bTABLA\b/g, tabla), params);
   const acceso = (req, res) => { if (permitido(req.usuario)) return true; res.status(403).json({ ok: false, mensaje: "Tu usuario no tiene acceso a este apartado." }); return false; };
   const leerDatos = (req) => {
@@ -811,7 +812,7 @@ function rutasCaptura(nombre, tabla, permitido, revisarDuplicado) {
     try {
       const filas = await q(`SELECT id, no_inventario, descripcion, serie, persona, cargo, unidad, quien, to_char(cuando, 'YYYY-MM-DD HH24:MI') AS cuando, foto_frente IS NOT NULL AS f_frente, foto_lado IS NOT NULL AS f_lado, foto_etiqueta IS NOT NULL AS f_etiqueta FROM TABLA ORDER BY id DESC`);
       const tf = jwt.sign({ proposito: "captura-fotos", tabla }, SECRETO, { expiresIn: "8h" });
-      res.json({ ok: true, propia: null, yo: null, unidades: UNIDADES, registros: filas.map(({ f_frente, f_lado, f_etiqueta, ...f }) => { const hay = { frente: f_frente, lado: f_lado, etiqueta: f_etiqueta }; return { ...f, fotos: Object.fromEntries(Object.keys(FOTOS_MUDANZA).filter(k => hay[k]).map(k => [k, `api/${nombre}/${f.id}/foto/${k}?t=${tf}`])) }; }) });
+      res.json({ ok: true, propia: null, yo: null, soloAgrega: soloAgrega(req.usuario), unidades: UNIDADES, registros: filas.map(({ f_frente, f_lado, f_etiqueta, ...f }) => { const hay = { frente: f_frente, lado: f_lado, etiqueta: f_etiqueta }; return { ...f, fotos: Object.fromEntries(Object.keys(FOTOS_MUDANZA).filter(k => hay[k]).map(k => [k, `api/${nombre}/${f.id}/foto/${k}?t=${tf}`])) }; }) });
     } catch (e) { fallo(res, e, "No se pudo cargar el inventario."); }
   });
 
@@ -832,6 +833,7 @@ function rutasCaptura(nombre, tabla, permitido, revisarDuplicado) {
 
   app.delete(base + "/:id", sesion, async (req, res) => {
     if (!acceso(req, res)) return;
+    if (soloAgrega(req.usuario)) return res.status(403).json({ ok: false, mensaje: "Tu usuario solo puede capturar: no edita ni borra registros." });
     try {
       const r = await q(`DELETE FROM TABLA WHERE id = $1 RETURNING id`, [Number(req.params.id) || 0]);
       if (!r.length) return res.status(404).json({ ok: false, mensaje: "Ese registro ya no existe." });
@@ -842,6 +844,7 @@ function rutasCaptura(nombre, tabla, permitido, revisarDuplicado) {
   // Editar: datos, unidad y fotos (null = conservar la actual)
   app.put(base + "/:id", sesion, async (req, res) => {
     if (!acceso(req, res)) return;
+    if (soloAgrega(req.usuario)) return res.status(403).json({ ok: false, mensaje: "Tu usuario solo puede capturar: no edita ni borra registros." });
     try {
       const id = Number(req.params.id) || 0;
       const [ya] = await q(`SELECT unidad FROM TABLA WHERE id = $1`, [id]);
@@ -866,8 +869,9 @@ function rutasCaptura(nombre, tabla, permitido, revisarDuplicado) {
     try {
       const id = Number(req.params.id) || 0, b = fotoMudanza(req.body?.foto);
       if (!b) return res.status(400).json({ ok: false, mensaje: "La foto no es válida. Vuelve a tomarla." });
-      const [ya] = await q(`SELECT 1 FROM TABLA WHERE id = $1`, [id]);
+      const [ya] = await q(`SELECT ${col} AS img FROM TABLA WHERE id = $1`, [id]);
       if (!ya) return res.status(404).json({ ok: false, mensaje: "Ese registro ya no existe." });
+      if (ya.img && soloAgrega(req.usuario)) return res.status(403).json({ ok: false, mensaje: "Esa foto ya está guardada; tu usuario no la puede cambiar." });
       const [fid] = await subirFotosDrive([b]);
       await q(`UPDATE TABLA SET ${col} = $1 WHERE id = $2`, [fid, id]);
       res.json({ ok: true });
@@ -891,7 +895,7 @@ app.get("/api/general/revisar", sesion, async (req, res) => {
   if (!(esMoy(req.usuario) || req.usuario.rol === "general")) return res.status(403).json({ ok: false, mensaje: "Tu usuario no tiene acceso a este apartado." });
   try { res.json({ ok: true, aviso: await yaEnResguardos(String(req.query.inv || "").slice(0, 40), req.query.id) }); } catch (e) { fallo(res, e, "No se pudo revisar."); }
 });
-rutasCaptura("general", "captura_general", (u) => esMoy(u) || u.rol === "general", true);
+rutasCaptura("general", "captura_general", (u) => esMoy(u) || u.rol === "general", true, (u) => u.rol === "general");
 
 // ── Quitar (o regresar) un bien del apartado "Capturar datos"
 app.post("/api/bienes/:inv/omitir-captura", sesion, async (req, res) => {

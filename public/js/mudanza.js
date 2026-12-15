@@ -3,9 +3,9 @@ const $ = (id) => document.getElementById(id);
 const esc = (t) => String(t ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const norm = (t) => String(t ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase();
 const ROT = { frente: "Foto de frente", lado: "Foto de lado", etiqueta: "Foto de la etiqueta" };
-let REGISTROS = [], UNIDADES = {}, soloSinFoto = false, YO = null, editando = null;
+let REGISTROS = [], UNIDADES = {}, soloSinFoto = false, YO = null, editando = null, SOLO_AGREGA = false;
 const esDato = (v) => /^data:image\//.test(v || "");
-const puede = (r) => !YO || r.quien === YO;   // rol captura: solo lo que capturó; los demás, todo lo que ven
+const puede = (r) => !SOLO_AGREGA && (!YO || r.quien === YO);   // rol captura: solo lo que capturó; los demás, todo lo que ven
 const faltan = (r) => ["frente", "lado", "etiqueta"].some(k => !r.fotos?.[k]);
 const fotos = { frente: null, lado: null, etiqueta: null };
 
@@ -186,7 +186,7 @@ async function cargar() {
   try {
     const d = await api(API);
     if (!d.ok) { $("muLista").innerHTML = `<p class="mu-vacio">${esc(d.mensaje || "No se pudo cargar.")}</p>`; return; }
-    REGISTROS = d.registros; UNIDADES = d.unidades; YO = d.yo || null;
+    REGISTROS = d.registros; UNIDADES = d.unidades; YO = d.yo || null; SOLO_AGREGA = !!d.soloAgrega;
     const unica = d.propia;
     $("muUnidadTxt").hidden = !unica; $("muUnidadW").hidden = !!unica;
     if (unica) $("muUnidadTxt").textContent = "UP " + unica + " · " + d.unidades[unica];
