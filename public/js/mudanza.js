@@ -1,3 +1,4 @@
+const API = window.CAPTURA_API || "/api/mudanza";
 const $ = (id) => document.getElementById(id);
 const esc = (t) => String(t ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const norm = (t) => String(t ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase();
@@ -102,11 +103,11 @@ $("muForm").addEventListener("submit", async (e) => {
   try {
     const cuerpo = { no_inventario: $("muInv").value, descripcion: $("muDesc").value, unidad: $("muUnidad").value, serie: $("muSerie").value || "S/S", persona: $("muPersona").value, cargo: $("muCargo").value };
     if (editando) {   // solo viajan las fotos nuevas; las que ya tenía se conservan
-      const d = await api("/api/mudanza/" + editando.id, { method: "PUT", body: JSON.stringify({ ...cuerpo, fotos: Object.fromEntries(Object.entries(fotos).map(([k, v]) => [k, esDato(v) ? v : null])) }) });
+      const d = await api(API + "/" + editando.id, { method: "PUT", body: JSON.stringify({ ...cuerpo, fotos: Object.fromEntries(Object.entries(fotos).map(([k, v]) => [k, esDato(v) ? v : null])) }) });
       if (!d.ok) { msg(d.mensaje || "No se pudo guardar."); return; }
       limpiar(); msg("Cambios guardados.", true); await cargar(); return;
     }
-    const d = await api("/api/mudanza", { method: "POST", body: JSON.stringify({ ...cuerpo, fotos }) });
+    const d = await api(API, { method: "POST", body: JSON.stringify({ ...cuerpo, fotos }) });
     if (!d.ok) { msg(d.mensaje || "No se pudo guardar."); return; }
     // persona y cargo se conservan: suelen repetirse en el siguiente bien
     const p = $("muPersona").value, c = $("muCargo").value; limpiar(); $("muPersona").value = p; $("muCargo").value = c;
@@ -163,7 +164,7 @@ async function subirA(f, d) {
   const b = $("muLista").querySelector(`.mu-falta[data-subir="${d.id}"][data-k="${d.k}"]`);
   if (b) { b.disabled = true; b.classList.add("subiendo"); b.innerHTML = '<i class="bi bi-arrow-repeat"></i><span>subiendo</span>'; }
   try {
-    const r = await api(`/api/mudanza/${d.id}/foto/${d.k}`, { method: "POST", body: JSON.stringify({ foto: await reducir(f) }) });
+    const r = await api(`${API}/${d.id}/foto/${d.k}`, { method: "POST", body: JSON.stringify({ foto: await reducir(f) }) });
     if (!r.ok) { msg(r.mensaje || "No se pudo guardar la foto."); pintar(); return; }
     msg("Foto agregada.", true); await cargar();
   } catch (x) { if (x.message !== "sesión") { msg("Sin conexión. Intenta de nuevo."); pintar(); } }
@@ -177,13 +178,13 @@ $("muLista").addEventListener("click", async (e) => {
   if (ed) { const r = REGISTROS.find(x => String(x.id) === ed.dataset.editar); if (r) editar(r); return; }
   const b = e.target.closest(".mu-borrar"); if (!b) return;
   if (b.dataset.sure !== "1") { b.dataset.sure = "1"; b.textContent = "¿Seguro? Toca otra vez"; setTimeout(() => { b.dataset.sure = ""; b.textContent = "Borrar"; }, 3000); return; }
-  const d = await api("/api/mudanza/" + b.dataset.id, { method: "DELETE" });
+  const d = await api(API + "/" + b.dataset.id, { method: "DELETE" });
   if (d.ok) { if (editando && String(editando.id) === b.dataset.id) limpiar(); cargar(); } else msg(d.mensaje || "No se pudo borrar.");
 });
 
 async function cargar() {
   try {
-    const d = await api("/api/mudanza");
+    const d = await api(API);
     if (!d.ok) { $("muLista").innerHTML = `<p class="mu-vacio">${esc(d.mensaje || "No se pudo cargar.")}</p>`; return; }
     REGISTROS = d.registros; UNIDADES = d.unidades; YO = d.yo || null;
     const unica = d.propia;

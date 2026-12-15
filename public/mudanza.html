@@ -1,6 +1,6 @@
 <script>
 if(!localStorage.getItem('token') || localStorage.getItem('area') !== 'Bienes'){ window.location.href = 'index.html'; }
-if(localStorage.getItem('rol') === 'resguardos'){ window.location.href = 'resguardos.html'; }
+if((()=>{try{return JSON.parse(atob(localStorage.getItem('token').split('.')[1].replace(/-/g,'+').replace(/_/g,'/'))).usuario}catch(e){return ''}})() !== 'moy_aispuro'){ window.location.href = localStorage.getItem('rol') === 'general' ? 'general.html' : 'bienes.html'; }
 </script>
 <!DOCTYPE html>
 <html lang="es">

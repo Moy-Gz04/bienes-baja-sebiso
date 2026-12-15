@@ -11,14 +11,15 @@ const PAGINAS_TODAS = [
     { nombre:"Bienes", ruta:"bienes.html" },
     { nombre:"Resguardos", ruta:"resguardos.html" },
     { nombre:"Inventario - Mudanza", ruta:"mudanza.html" },
+    { nombre:"Captura general", ruta:"general.html" },
     { nombre:"Bienes para Baja", ruta:"para-baja.html" },
     { nombre:"Vehículos", ruta:"vehiculos.html" },
     { nombre:"Monitor", ruta:"monitor.html" },
 ];
-const ROL_PAGINA = { mudanza: 'mudanza.html', resguardos: 'resguardos.html', existencia: 'bienes.html', alta: 'bienes.html', monitor: 'monitor.html', 'para-baja': 'para-baja.html', vehiculos: 'vehiculos.html' }[localStorage.getItem('rol')];
+const ROL_PAGINA = { general: 'general.html', resguardos: 'resguardos.html', existencia: 'bienes.html', alta: 'bienes.html', monitor: 'monitor.html', 'para-baja': 'para-baja.html', vehiculos: 'vehiculos.html' }[localStorage.getItem('rol')];
 // Bienes para Baja: solo el rol para-baja y el perfil moy_aispuro
 const USUARIO_ACTUAL = (() => { try { return JSON.parse(atob(localStorage.getItem('token').split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).usuario || ''; } catch (e) { return ''; } })();
-const PAGINAS = ROL_PAGINA ? PAGINAS_TODAS.filter(p => p.ruta === ROL_PAGINA) : PAGINAS_TODAS.filter(p => p.ruta !== "monitor.html" && (!["para-baja.html", "vehiculos.html"].includes(p.ruta) || USUARIO_ACTUAL === "moy_aispuro"));
+const PAGINAS = ROL_PAGINA ? PAGINAS_TODAS.filter(p => p.ruta === ROL_PAGINA) : PAGINAS_TODAS.filter(p => p.ruta !== "monitor.html" && (!["para-baja.html", "vehiculos.html", "mudanza.html", "general.html"].includes(p.ruta) || USUARIO_ACTUAL === "moy_aispuro"));
 
 
 /* =========================
@@ -52,6 +53,15 @@ const ICONOS_MENU = {
             <path d="M14 10h4l4 3v4h-8"/>
             <circle cx="6" cy="18" r="1.8"/>
             <circle cx="17" cy="18" r="1.8"/>
+        </svg>
+    `,
+
+    "Captura general": `
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none"
+            stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="4" y="4" width="16" height="16" rx="2"/>
+            <path d="M9 12h6"/>
+            <path d="M12 9v6"/>
         </svg>
     `,
 
