@@ -195,3 +195,24 @@ async function cargar() {
   } catch (x) { if (x.message !== "sesión") $("muLista").innerHTML = `<p class="mu-vacio">Sin conexión.</p>`; }
 }
 cargar();
+
+// Captura general: avisa al escribir si el No. de inventario ya está en Resguardos (el servidor también lo impide al guardar)
+if (API === "/api/general") {
+  let espera = 0, turno = 0;
+  const revisar = () => {
+    clearTimeout(espera);
+    const inv = $("muInv").value.trim();
+    if (!inv) { $("muGuardar").disabled = false; return; }
+    espera = setTimeout(async () => {
+      const yo = ++turno;
+      try {
+        const d = await api(`${API}/revisar?inv=${encodeURIComponent(inv)}&id=${editando ? editando.id : 0}`);
+        if (yo !== turno) return;
+        $("muInv").classList.toggle("mal", !!d.aviso); $("muGuardar").disabled = !!d.aviso;
+        if (d.aviso) msg(d.aviso); else if ($("muMsg").textContent.includes("ya está registrado")) msg("");
+      } catch (x) {}
+    }, 400);
+  };
+  $("muInv").addEventListener("input", revisar);
+  $("muInv").addEventListener("change", revisar);
+}

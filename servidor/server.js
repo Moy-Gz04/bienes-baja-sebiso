@@ -768,7 +768,24 @@ const UNIDADES = {
   "12": "Dirección General de Prospectiva Planeación y Evaluación de los Programas Sociales", "13": "Subsecretaría de Participación Social y Fomento Artesanal",
   "14": "Dirección General de Inclusión para las Personas con Discapacidad", "15": "Subsecretaría de Desarrollo Social y Humano", "16": "Dirección General de Servidores del Pueblo", "CC": "Contact Center" };
 
-function rutasCaptura(nombre, tabla, permitido) {
+// ¿El No. de inventario ya está en Resguardos (bienes, cómputo, teléfonos, cafés de mudanza) o en Captura general? Devuelve el aviso o null.
+// Números de puros ceros / sin dígitos no se revisan (son "sin inventario").
+async function yaEnResguardos(inv, excluirGeneral) {
+  const n = String(inv || "").trim().toUpperCase();
+  if (!/[1-9A-Z]/.test(n.replace(/^S\/?N$/, ""))) return null;
+  const [r] = await sql`SELECT origen, quien FROM (
+      SELECT 1 AS o, 'Resguardos' AS origen, p.nombre AS quien FROM resguardo_bienes b JOIN resguardo_personas p ON p.id = b.persona_id WHERE upper(trim(b.no_inventario)) = ${n}
+      UNION ALL SELECT 2, 'Resguardos (cómputo)', p.nombre FROM resguardo_computadoras c JOIN resguardo_personas p ON p.id = c.persona_id WHERE upper(trim(c.no_inventario)) = ${n}
+      UNION ALL SELECT 3, 'Resguardos (teléfono)', p.nombre FROM resguardo_telefonos t JOIN resguardo_personas p ON p.id = t.persona_id WHERE upper(trim(t.no_inventario)) = ${n}
+        AND NOT EXISTS (SELECT 1 FROM resguardo_quitados q WHERE q.tipo = 't' AND q.clave = t.no_inventario)
+      UNION ALL SELECT 4, 'Inventario - Mudanza', m.persona FROM mudanza_inventario m WHERE upper(trim(m.no_inventario)) = ${n}
+        AND NOT EXISTS (SELECT 1 FROM resguardo_quitados q WHERE q.tipo = 'm' AND q.clave = m.id::text)
+      UNION ALL SELECT 5, 'Captura general', g.persona FROM captura_general g WHERE upper(trim(g.no_inventario)) = ${n} AND g.id <> ${Number(excluirGeneral) || 0}
+    ) x ORDER BY o LIMIT 1`;
+  return r ? `El No. de inventario ${inv} ya está registrado en ${r.origen}${r.quien ? " (" + r.quien + ")" : ""}. No se puede volver a registrar.` : null;
+}
+
+function rutasCaptura(nombre, tabla, permitido, revisarDuplicado) {
   const base = "/api/" + nombre, q = (texto, params) => sql.query(texto.replace(/\bTABLA\b/g, tabla), params);
   const acceso = (req, res) => { if (permitido(req.usuario)) return true; res.status(403).json({ ok: false, mensaje: "Tu usuario no tiene acceso a este apartado." }); return false; };
   const leerDatos = (req) => {
@@ -804,6 +821,7 @@ function rutasCaptura(nombre, tabla, permitido) {
       const d = leerDatos(req);
       if (!UNIDADES[d.unidad]) return res.status(400).json({ ok: false, mensaje: "Elige la unidad presupuestal." });
       if (faltan(d)) return res.status(400).json({ ok: false, mensaje: FALTAN });
+      const dup = revisarDuplicado ? await yaEnResguardos(d.inv, 0) : null; if (dup) return res.status(409).json({ ok: false, mensaje: dup });
       const f = leerFotos(req); if (f.error) return res.status(400).json({ ok: false, mensaje: f.error });
       const nf = await subir(f.bytes);
       const [r] = await q(`INSERT INTO TABLA (no_inventario, descripcion, serie, persona, cargo, foto_frente, foto_lado, foto_etiqueta, quien, unidad) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`,
@@ -831,6 +849,7 @@ function rutasCaptura(nombre, tabla, permitido) {
       const d = leerDatos(req); d.unidad = d.unidad || ya.unidad || "";
       if (!UNIDADES[d.unidad]) return res.status(400).json({ ok: false, mensaje: "Elige la unidad presupuestal." });
       if (faltan(d)) return res.status(400).json({ ok: false, mensaje: FALTAN });
+      const dup = revisarDuplicado ? await yaEnResguardos(d.inv, id) : null; if (dup) return res.status(409).json({ ok: false, mensaje: dup });
       const f = leerFotos(req); if (f.error) return res.status(400).json({ ok: false, mensaje: f.error });
       const nf = await subir(f.bytes);
       await q(`UPDATE TABLA SET no_inventario = $1, descripcion = $2, serie = $3, persona = $4, cargo = $5, unidad = $6,
@@ -867,7 +886,12 @@ function rutasCaptura(nombre, tabla, permitido) {
 }
 const esMoy = (u) => u.usuario === "moy_aispuro";
 rutasCaptura("mudanza", "mudanza_inventario", esMoy);
-rutasCaptura("general", "captura_general", (u) => esMoy(u) || u.rol === "general");
+// Aviso inmediato al escribir el No. de inventario en Captura general
+app.get("/api/general/revisar", sesion, async (req, res) => {
+  if (!(esMoy(req.usuario) || req.usuario.rol === "general")) return res.status(403).json({ ok: false, mensaje: "Tu usuario no tiene acceso a este apartado." });
+  try { res.json({ ok: true, aviso: await yaEnResguardos(String(req.query.inv || "").slice(0, 40), req.query.id) }); } catch (e) { fallo(res, e, "No se pudo revisar."); }
+});
+rutasCaptura("general", "captura_general", (u) => esMoy(u) || u.rol === "general", true);
 
 // ── Quitar (o regresar) un bien del apartado "Capturar datos"
 app.post("/api/bienes/:inv/omitir-captura", sesion, async (req, res) => {
