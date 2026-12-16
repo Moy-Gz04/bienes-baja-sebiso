@@ -799,11 +799,30 @@ async function guardarNuevo(e) {
   if (!datos.estado_fisico && !window.PARA_BAJA) { $("bNuevoMsg").textContent = "Elige el estado físico."; f.estado_fisico.focus(); return; }
   const n = nuevoFotos.filter(Boolean).length;
   if (n < 3) { const fal = nuevoFotos.map((x, i) => x ? null : TOMAS[i]).filter(Boolean); $("bNuevoMsg").textContent = `Faltan fotos: ${fal.join(", ")}. Se necesitan las 3.`; return; }
-  const M = window.MiniSEBISO, pregunta = SOLO_ALTA ? `¿Registro el bien ${datos.no_inventario}?` : `¿Agrego este bien sin inventario?`;
-  const detalle = SOLO_ALTA ? `${datos.descripcion} · 3 fotos · ${datos.clasificacion === "Para reaprovechamiento" ? "Reaprovechamiento" : "Baja definitiva"}` : `${datos.descripcion} · 3 fotos · Baja definitiva (Bienes sin inventario)`;
+  // Duplicados (2026-12-16): un No. ya registrado se REEMPLAZA (datos y fotos) y antes no avisaba;
+  // y la misma serie en otro No. suele ser el mismo equipo capturado dos veces. Se revisa aquí,
+  // contra la lista ya cargada, para avisar al momento aunque no haya internet.
+  const nSerie = (s) => String(s || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+  const serieN = nSerie(datos.serie), serieValida = serieN.length >= 4 && !/^(SN|NA|SINSERIE|SINNUMERO|NOVISIBLE|ILEGIBLE)$/.test(serieN);
+  const mismoNo = SOLO_ALTA ? BIENES.find(b => b.no_inventario === datos.no_inventario) : null;
+  const mismaSerie = serieValida ? BIENES.find(b => b.no_inventario !== datos.no_inventario && nSerie(b.serie) === serieN) : null;
+  const M = window.MiniSEBISO;
+  let pregunta = SOLO_ALTA ? `¿Registro el bien ${datos.no_inventario}?` : `¿Agrego este bien sin inventario?`;
+  let detalle = SOLO_ALTA ? `${datos.descripcion} · 3 fotos · ${datos.clasificacion === "Para reaprovechamiento" ? "Reaprovechamiento" : "Baja definitiva"}` : `${datos.descripcion} · 3 fotos · Baja definitiva (Bienes sin inventario)`;
+  let btnOk = "Sí, registrarlo", iconoOk = "ti-plus", titulo = "Registrar bien";
+  if (mismoNo || mismaSerie) {
+    titulo = "Posible duplicado";
+    const avisos = [];
+    if (mismoNo) avisos.push(`El No. ${datos.no_inventario} ya está registrado (${mismoNo.descripcion || "sin descripción"}${mismoNo.serie ? " · Serie " + mismoNo.serie : ""}). Si continúas, se REEMPLAZA con estos datos y fotos.`);
+    if (mismaSerie) avisos.push(`La serie ${datos.serie} ya está en el bien ${mismaSerie.no_inventario} (${mismaSerie.descripcion || "sin descripción"}).`);
+    pregunta = mismoNo ? `¿Reemplazo el bien ${datos.no_inventario}?` : `¿Registro el bien ${datos.no_inventario} de todos modos?`;
+    detalle = avisos.join(" ");
+    btnOk = mismoNo ? "Sí, reemplazarlo" : "Sí, registrarlo";
+    iconoOk = mismoNo ? "ti-replace" : "ti-plus";
+  }
   const si = M && M.preguntar && !M.apagado
-    ? await M.preguntar({ titulo: "Registrar bien", pregunta, detalle, btnOk: "Sí, registrarlo", iconoOk: "ti-plus", textoOk: "Lo registro…", estiloOk: "dorado", btnCancel: "Cancelar", saludoOk: "¡Listo!", saludoCancel: "¡Va!", textoCancel: "Sigue editando." })
-    : confirm(pregunta);
+    ? await M.preguntar({ titulo, pregunta, detalle, btnOk, iconoOk, textoOk: "Lo registro…", estiloOk: "dorado", btnCancel: "Cancelar", saludoOk: "¡Listo!", saludoCancel: "¡Va!", textoCancel: "Sigue editando." })
+    : confirm(pregunta + (mismoNo || mismaSerie ? "\n\n" + detalle : ""));
   if (!si) return;
   $("bNuevoGuardar").disabled = true;
   const op = { tipo: "nuevo", no_inventario: SOLO_ALTA ? datos.no_inventario : "Por asignar", datos, fotos: nuevoFotos.filter(Boolean), cuando: new Date().toISOString(), opId: uid() };
