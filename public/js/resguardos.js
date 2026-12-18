@@ -19,7 +19,7 @@ const nCafe = (p) => nColor(p, "cafe");
 const nPc = (p) => nColor(p, "azul");
 const nTel = (p) => nColor(p, "amarillo");
 const nTelLista = (p) => (p.telefonos || []).length;
-const telTxt = (t) => [t.desc, t.marca, t.modelo, t.serie && "Serie " + t.serie, t.agrupado && "Agrupado " + t.agrupado].filter(Boolean).join(" · ");
+const telTxt = (t) => [t.desc, t.marca, t.modelo, t.serie && "Serie " + t.serie, t.agrupado && "Agrupado " + t.agrupado, t.resguardo && "Resguardo " + t.resguardo].filter(Boolean).join(" · ");
 const VISIBLES = 6;   // bienes que se ven sin abrir la tarjeta
 
 function filtrados() {
@@ -222,7 +222,7 @@ $("rgBuscar").addEventListener("keydown", (e) => { if (e.key !== "Enter") return
 // ── Ventana de la persona: mover un No. de inventario a otra persona, cambiar la foto y registrar a alguien en una vacante
 const dlg = { id: 0, color: null, editar: false, borrar: false, mover: null, quitar: null, foco: null, inv: null, area: "", msg: "", ok: true, ocupado: false };
 const porId = (id) => PERSONAS.find(p => p.id === id);
-function indexar(p) { p.indice = norm([p.nombre, p.cargo, p.jefe, p.seccion, p.area, ...p.bienes.flatMap(b => [b.inv, b.desc, b.tipo, b.serie]), ...(p.computadoras || []).flatMap(c => [c.inv, c.serie, "computadora"]), ...(p.telefonos || []).flatMap(t => [t.inv, t.serie, t.agrupado, t.modelo, "telefono"]), ...(p.mudanza || []).flatMap(m => [m.inv, m.desc, m.serie, "mudanza"])].join(" ")); }
+function indexar(p) { p.indice = norm([p.nombre, p.cargo, p.jefe, p.seccion, p.area, ...p.bienes.flatMap(b => [b.inv, b.desc, b.tipo, b.serie]), ...(p.computadoras || []).flatMap(c => [c.inv, c.serie, "computadora"]), ...(p.telefonos || []).flatMap(t => [t.inv, t.serie, t.agrupado, t.modelo, t.resguardo, "telefono"]), ...(p.mudanza || []).flatMap(m => [m.inv, m.desc, m.serie, "mudanza"])].join(" ")); }
 function reducir(archivo) {
   return new Promise((ok, mal) => {
     const url = URL.createObjectURL(archivo), img = new Image();

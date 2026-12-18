@@ -436,7 +436,7 @@ sql`CREATE TABLE IF NOT EXISTS resguardo_correctos (no_inventario TEXT PRIMARY K
 sql`CREATE TABLE IF NOT EXISTS resguardo_computadoras (no_inventario TEXT PRIMARY KEY, persona_id INT NOT NULL, descripcion TEXT, marca TEXT, modelo TEXT, serie TEXT, hojas INT[])`.catch(e => console.error("resguardo_computadoras:", e.message));
 sql`CREATE TABLE IF NOT EXISTS resguardo_compu_pdfs (persona_id INT PRIMARY KEY, nombre TEXT NOT NULL, pdf_drive_id TEXT NOT NULL, cuando TIMESTAMPTZ NOT NULL DEFAULT now())`.catch(e => console.error("resguardo_compu_pdfs:", e.message));
 // Teléfonos por persona (inventario_telefonos2.xlsx; se cargan con _resguardos/telefonos/subir.js)
-sql`CREATE TABLE IF NOT EXISTS resguardo_telefonos (no_inventario TEXT PRIMARY KEY, persona_id INT NOT NULL, descripcion TEXT, marca TEXT, modelo TEXT, serie TEXT, agrupado TEXT)`.catch(e => console.error("resguardo_telefonos:", e.message));
+sql`CREATE TABLE IF NOT EXISTS resguardo_telefonos (no_inventario TEXT PRIMARY KEY, persona_id INT NOT NULL, descripcion TEXT, marca TEXT, modelo TEXT, serie TEXT, agrupado TEXT)`.then(() => sql`ALTER TABLE resguardo_telefonos ADD COLUMN IF NOT EXISTS resguardo TEXT`).catch(e => console.error("resguardo_telefonos:", e.message));
 // Teléfonos y cafés de mudanza quitados de un resguardo: no se borra su origen (Excel de teléfonos / captura de mudanza), solo se ocultan aquí
 sql`CREATE TABLE IF NOT EXISTS resguardo_quitados (tipo TEXT NOT NULL, clave TEXT NOT NULL, persona_id INT, datos JSONB, quien TEXT, cuando TIMESTAMPTZ NOT NULL DEFAULT now(), PRIMARY KEY (tipo, clave))`.catch(e => console.error("resguardo_quitados:", e.message));
 // Color elegido a mano para un bien (manda sobre el color automático). clave = b:inv · c:inv · t:inv · m:id de mudanza
@@ -472,12 +472,12 @@ app.get("/api/resguardos", sesion, async (req, res) => {
       FROM resguardo_bienes b LEFT JOIN resguardo_correctos c ON c.no_inventario = b.no_inventario ORDER BY b.persona_id, b.orden`;
     const tf = jwt.sign({ proposito: "fotos" }, SECRETO, { expiresIn: "8h" }), tr = jwt.sign({ proposito: "resguardo" }, SECRETO, { expiresIn: "8h" });
     const pcs = await sql`SELECT persona_id, no_inventario, descripcion, marca, modelo, serie FROM resguardo_computadoras ORDER BY persona_id, no_inventario`;
-    const tels = await sql`SELECT persona_id, no_inventario, descripcion, marca, modelo, serie, agrupado FROM resguardo_telefonos ORDER BY persona_id, no_inventario`.catch(() => []);
+    const tels = await sql`SELECT persona_id, no_inventario, descripcion, marca, modelo, serie, agrupado, resguardo FROM resguardo_telefonos ORDER BY persona_id, no_inventario`.catch(() => []);
     const quitados = new Set((await sql`SELECT tipo, clave FROM resguardo_quitados`.catch(() => [])).map(q => q.tipo + ":" + q.clave));
     const colores = new Map((await sql`SELECT clave, color FROM resguardo_colores`.catch(() => [])).map(c => [c.clave, c.color]));
     const conColor = (k, o) => (colores.has(k) ? { ...o, color: colores.get(k) } : o);
     const porTel = new Map();
-    for (const t of tels) { if (quitados.has("t:" + t.no_inventario)) continue; if (!porTel.has(t.persona_id)) porTel.set(t.persona_id, []); porTel.get(t.persona_id).push(conColor("t:" + t.no_inventario, { inv: t.no_inventario, desc: t.descripcion, marca: t.marca, modelo: t.modelo, serie: t.serie, agrupado: t.agrupado })); }
+    for (const t of tels) { if (quitados.has("t:" + t.no_inventario)) continue; if (!porTel.has(t.persona_id)) porTel.set(t.persona_id, []); porTel.get(t.persona_id).push(conColor("t:" + t.no_inventario, { inv: t.no_inventario, desc: t.descripcion, marca: t.marca, modelo: t.modelo, serie: t.serie, agrupado: t.agrupado, resguardo: t.resguardo })); }
     const muds = await sql`SELECT id, no_inventario, descripcion, serie, persona, unidad FROM mudanza_inventario ORDER BY id`.catch(() => []);
     const quienMud = emparejarMudanza(personas), porMud = new Map();
     for (const m of muds) { if (quitados.has("m:" + m.id)) continue; const pid = quienMud(m.persona, UNIDADES[m.unidad]); if (!pid) continue; if (!porMud.has(pid)) porMud.set(pid, []); porMud.get(pid).push(conColor("m:" + m.id, { id: m.id, inv: m.no_inventario, desc: m.descripcion, serie: m.serie })); }
